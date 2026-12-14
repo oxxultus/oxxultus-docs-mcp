@@ -114,6 +114,12 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
   try {
     assert.equal((await fetch('http://127.0.0.1:' + target.port + '/state')).status, 404)
     assert.equal((await state()).files[0].state, 'waiting')
+    const inBrowser = (route, data) =>
+      fetch(base + route, {
+        method: 'POST',
+        headers: { 'X-Preview': 'editor', 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      })
     const pre = { view_id, file: 2, phase: 'draft', id: '목록 확인' }
     assert((await state()).files[2].can_draft)
     const initial = await run('stream_document_text', pre)
@@ -128,10 +134,14 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
     const snapshot = new TextDecoder().decode((await events.read()).value)
     await events.cancel()
     assert.deepEqual(JSON.parse(snapshot.slice(6)), { file: 2, id: '제목 작성', text: '# ' + title })
+    const proof = await inBrowser('proof', { file: 2 })
+    assert.equal(proof.status, 200)
+    assert.equal(Buffer.from(await proof.arrayBuffer()).subarray(0, 2).toString(), 'PK')
     await assert.rejects(readFile(files[2]), { code: 'ENOENT' })
     const rows = await Promise.all(
-      files.map((output) =>
-        run('create_document', {
+      files.map((output, i) => i === 2
+        ? run('stream_document_text', { ...pre, ...continued, phase: 'create' })
+        : run('create_document', {
           title,
           output,
           sections: [
@@ -273,6 +283,29 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
     assert.ok(numeric.sha256)
     const workbook = await run('read_data', { path: files[3], sheet: amount.id.split('!')[0] })
     assert(workbook.rows.some((row) => row.includes(12)))
+    const wb = { file: 3, sha: numeric.sha256 }
+    assert.equal((await inBrowser('mode', { file: 3, enabled: true })).status, 200)
+    await until(state, (s) => s.files[3].mode === 'browser' && !s.files[3].pages.length)
+    assert.equal((await inBrowser('source', { ...wb, sha: rows[3].sha256 })).status, 409)
+    assert.equal((await post(wb, 'source')).status, 403)
+    const raw = Buffer.from(await (await inBrowser('source', wb)).arrayBuffer())
+    assert.deepEqual(raw, await readFile(files[3]))
+    const chosen = { ...wb, id: amount.id, page: 1 }
+    assert.equal((await inBrowser('target', chosen)).status, 200)
+    assert.equal((await run('get_preview_selection', { view_id })).target.id, amount.id)
+    const undo = await pane({ ...wb, phase: 'undo' })
+    assert.equal(undo.sha256, rows[3].sha256)
+    assert((await pane({ ...wb, phase: 'undo' })).error)
+    assert((await c.callTool({ name: 'get_preview_selection', arguments: { view_id } })).isError)
+    const redo = await run('document_history', {
+      view_id, file: 3, phase: 'redo', expected_sha256: undo.sha256,
+    })
+    assert.equal(redo.sha256, numeric.sha256)
+    const copy = await run('copy_template', { path: files[3], output: file('사본.xlsx') })
+    assert.equal(copy.sha256, numeric.sha256)
+    await writeFile(files[3], 'external')
+    assert((await pane({ ...wb, phase: 'undo' })).error)
+    assert.equal(await readFile(files[3], 'utf8'), 'external')
     const readOnly = JSON.parse(
       (await call('open_document_preview', { files: [files[1]], surface: 't3' })).content[0].text,
     )

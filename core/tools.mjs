@@ -119,6 +119,10 @@ export function baseTools({ path, output, page, cell, data, range }) {
       z.strictObject({ path, query: z.string().optional(), ...page }),
       true,
     ],
+    copy_template: [
+      'Open a DOCX, HWPX, PPTX or XLSX template as a separate editable working copy. Use a new path with the same extension. Does not replace existing files.',
+      z.strictObject({ path, output: path, source_sha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
+    ],
     create_document: [
       'Create an editable DOCX, PPTX, XLSX or HWPX directly from raw data, without any template. Use title + data OR sections with generated narrative and data. Each section makes a worksheet in Excel, one or more slides in PPTX. Re-save completed sections at the same working path with expected_sha256 to update a live preview.',
       z.strictObject({

@@ -2,7 +2,7 @@
 
 [설치](installation.md) · [구현 범위](compatibility.md) · [모듈 구조](architecture.md)
 
-2.2는 문서 도구 72개와 미리보기·편집 도구 4개를 등록한다. 아래 예시는 각 도구에 보내는 `arguments`다. `/work`는 기존 작업 폴더의 절대 경로로 바꾼다. Windows에서는 `C:/Docs/`와 같은 경로를 사용할 수 있다. 페이지·행·열 번호는 1부터, `offset`은 0부터 시작한다.
+2.3은 문서 도구 73개와 미리보기·편집 도구 5개를 등록한다. 아래 예시는 각 도구에 보내는 `arguments`다. `/work`는 기존 작업 폴더의 절대 경로로 바꾼다. Windows에서는 `C:/Docs/`와 같은 경로를 사용할 수 있다. 페이지·행·열 번호는 1부터, `offset`은 0부터 시작한다.
 
 ## 데이터로 문서 만들기
 
@@ -37,6 +37,8 @@
 `mask_text`는 일부 패턴과 입력한 문자열을 처리한다. 메타데이터·이미지·주석·숨은 내용에 원문이 남을 수 있다. 차트는 첫 행을 계열 이름, 첫 열을 범주로 사용한다. 나머지는 실제 숫자여야 한다.
 
 ## 양식 수정
+
+`copy_template`은 DOCX·PPTX·XLSX·HWPX를 같은 형식의 새 경로에 그대로 복사한다. `{"path":"/work/양식.docx","output":"/work/작성본.docx"}`에 원본 검사 결과의 `source_sha256`을 추가하면 버전도 검증한다. 기존 출력은 덮어쓰지 않는다.
 
 1. `inspect_document`로 ID·본문·해시를 조회한다. `parse_form`으로 자리표시자와 레이블 후보를 확인한다.
 2. `fill_template`에 `fields`·`labels`·`table`을 전달한다. 단순 표는 `expand_table` 또는 `table.grow`로 확장한다. [형식별 제한과 예제](tables.md)를 참고한다.
@@ -122,37 +124,37 @@ ID는 실제 조회 결과를 사용한다. 원본 검사에는 `source_sha256`�
 - `compare_documents`로 같은 형식의 본문 차이를 보고 `validate_document`로 패키지와 미입력 항목을 확인한다. `render_page`로 전체 페이지나 지정 영역을 보고 `ocr_page`로 이미지의 글자를 읽는다.
 - `open_document_preview`는 저장 예정 파일을 포함해 1~8개의 경로를 받는다. 파일당 100MB·150쪽까지 표시하며 20분간 패널 조회가 없으면 종료된다. 입력 도중의 키 동작은 전송하지 않는다.
 - T3는 `preview_status` 확인 → 작업본에 대해 `open_document_preview` 호출(`surface: "t3", editable: true`) → 비공개 `target`을 `preview_open`으로 열기 순서다. 새 작업본은 먼저 초안 전송을 시작한다. 이전 절을 포함해 다시 생성할 때는 최신 `expected_sha256`을 전달한다. 기존 패널이 있으면 재사용한다.
-- DOCX·PPTX는 빠른 보기, XLSX는 시트의 저장된 값을 28행·9열 이내로 나누어 표시한다. 빠른 보기에서 줄바꿈·병합·색상·글꼴·차트는 다를 수 있다. 인쇄 배치는 별도 렌더러 설치 시 적용하며 쪽 구성이 달라질 수 있다.
-- `get_preview_selection`은 선택 영역의 이미지·쪽·좌표를 반환한다. PPT는 도형·표 셀 후보와 원본 해시를 함께 확인한다. 파일이 바뀌면 다시 선택한다. 선택만으로 수정이나 서명에 동의한 것으로 판단하지 않는다.
+- 편집 보기에서 HWPX는 rhwp, DOCX·PPTX·XLSX는 브라우저용 OOXML 엔진으로 표시한다. Excel은 28행·10열 단위로 나누며 수식을 재계산하지 않는다. 인쇄 보기에서는 페이지 이미지를 사용한다. 글꼴·줄바꿈·병합·차트와 실제 인쇄 쪽 수는 다를 수 있다.
+- `get_preview_selection`은 편집 보기에서 클릭한 `target.id`, `target.text`, `page`, `source_sha256`을 반환한다. 인쇄 보기에서는 선택 영역의 이미지·쪽·좌표를 반환한다. PPT는 도형·표 셀 후보와 원본 해시를 함께 확인한다. 파일이 바뀌면 다시 선택한다. 선택만으로 수정이나 서명에 동의한 것으로 판단하지 않는다.
 - `preview_data`는 MCP Apps 위젯이 세션 상태와 페이지를 읽고 선택·종료하는 내부 도구다. 클라이언트에서 직접 호출할 필요가 없다.
 
 ## T3 직접 편집과 작성 중계
 
-작업본 경로로 `open_document_preview`를 먼저 호출한다. 같은 MCP 세션의 `create_document`, `convert_hangul` 또는 `edit_document`가 그 경로에 새 파일을 저장하면 편집 권한이 생긴다. 원본이나 다른 세션의 기존 파일은 읽기 전용이다. 경로를 안다고 해서 편집 권한이 생기지 않는다.
+작업본 경로로 `open_document_preview`를 먼저 호출한다. 같은 MCP 세션의 `copy_template`, `create_document`, `convert_hangul` 또는 `edit_document`가 그 경로에 새 파일을 저장하면 편집 권한이 생긴다. 원본이나 다른 세션의 기존 파일은 읽기 전용이다. 경로를 안다고 해서 편집 권한이 생기지 않는다.
 
-**직접 편집**에서 문구 또는 위치 ID로 문단·셀을 찾아 선택한다. 입력한 내용은 **저장** 또는 Ctrl/⌘ + Enter로 반영한다. **되돌리기**는 저장 전 입력만 취소한다. 다른 편집으로 버전이 달라지면 덮어쓰지 않는다. 작업본을 다시 읽어 수정할 부분을 확인한다. Excel 수식 셀과 HWP·PDF 원본은 직접 수정하지 않는다. 한글 원본은 HWPX로 변환하여 편집하고 HWP가 필요하면 새 파일로 변환한다.
+페이지의 문단·도형 문구·표 셀을 클릭한다. 위치가 불명확한 중복 문구, Word 머리글·바닥글, 회전한 PPT 문구는 직접 선택이 제한된다. 대상이 2만 개 또는 합계 400만 자를 넘으면 **문구 검색**을 사용한다. 입력한 내용은 **저장** 또는 Ctrl/⌘ + Enter로 반영한다. **되돌리기**는 저장 전 입력만 취소한다. 다른 편집으로 버전이 달라지면 덮어쓰지 않는다. 작업본을 다시 읽어 수정할 부분을 확인한다. Excel 수식 셀과 HWP·PDF 원본은 직접 수정하지 않는다. 한글 원본은 HWPX로 변환하여 편집하고 HWP가 필요하면 새 파일로 변환한다.
+
+저장 이력은 입력칸 밖에서 Ctrl/⌘ + Z로 되돌리고 Ctrl/⌘ + Shift + Z로 복원한다. AI는 `document_history`에 `view_id`, `file`(0부터), `phase`(`undo` 또는 `redo`), 최신 `expected_sha256`을 전달한다. 패널 전체에 최대 40개 버전과 60 MiB를 보관한다. 단일 파일이 한도를 넘으면 해당 이력을 비운다. 세션이 종료되면 이력도 사라진다.
 
 ### 저장 전 초안
 
-2.2.1부터 T3에서 새 DOCX·PPTX·XLSX·HWPX의 출력 경로를 열면 `stream_document_text`로 작업명과 초안을 먼저 표시할 수 있다. `editable: true`가 필요하다. 원본, HWP, PDF, MCP Apps에는 이 모드를 제공하지 않는다. 제목은 `# `, 절 제목은 `## `, 문단과 행은 줄바꿈, 표의 셀은 탭으로 구분한다. 사용자에게 공개할 작업명과 실제 문서 내용만 전송한다.
+T3에서 새 DOCX·PPTX·XLSX·HWPX의 출력 경로를 열면 `stream_document_text`로 작업명과 초안을 먼저 표시할 수 있다. `editable: true`가 필요하다. 원본, HWP, PDF, MCP Apps에는 이 모드를 제공하지 않는다. 제목은 `# `, 절 제목은 `## `, 문단과 행은 줄바꿈, 표의 셀은 탭으로 구분한다. 사용자에게 공개할 작업명과 실제 문서 내용만 전송한다.
 
-아래 예제에서 `call`은 도구의 구조화된 결과를 반환한다. `parts`는 클라이언트가 작성 중인 문구를 순서대로 제공하는 비동기 이터레이터다. `output`은 패널을 열 때 지정한 새 경로다.
+아래 예제에서 `call`은 도구의 구조화된 결과를 반환한다. `parts`는 클라이언트가 작성 중인 문구를 순서대로 제공하는 비동기 이터레이터다.
 
 ```js
 const send = args => call('stream_document_text', { view_id, file: 0, ...args })
 let draft = await send({ phase: 'draft', id: '장비 목록 확인' })
 const title = '장비 검토 보고서'
 draft = await send({ ...draft, phase: 'append', id: '제목 작성', text: '# ' + title + '\n' })
-let body = ''
 for await (const text of parts) {
   if (!text) continue
   draft = await send({ ...draft, phase: 'append', id: '본문 작성', text })
-  body += text
 }
-await call('create_document', { output, title, sections: [{ paragraphs: body.split('\n') }] })
+await send({ ...draft, phase: 'create' })
 ```
 
-`draft`와 `append`는 파일을 쓰지 않는다. 작업명만 바꿀 때는 `id`와 빈 `text`를 보낸다. 문서 생성 또는 양식 작성 도구에 같은 내용을 구조화해 전달하면 첫 저장 후 동일 탭에서 실제 페이지로 전환한다. 저장 전 초안에는 `commit`을 쓸 수 없다. 버리려면 직전 응답과 함께 `phase: "cancel"`을 보낸다. 한 패널에 초안 한 개, 최대 32,767자이며 5분간 입력이 없으면 사라진다. 클라이언트가 문구를 전송하지 않으면 출력이 표시되지 않는다.
+`draft`와 `append`는 출력 경로를 변경하지 않는다. 제목부터 입력하면 400ms 동안 새 조각이 없을 때 임시 문서로 조판하고 즉시 임시 파일을 삭제한다. 최대 8쪽까지 미리 표시한다. `create`는 같은 규칙으로 초안을 저장한다. 작업명만 바꿀 때는 `id`와 빈 `text`를 보낸다. 문서 생성 또는 양식 작성 도구에 같은 내용을 구조화해 전달하면 첫 저장 후 동일 탭에서 실제 페이지로 전환한다. 저장 전 초안에는 `commit`을 쓸 수 없다. 버리려면 직전 응답과 함께 `phase: "cancel"`을 보낸다. 한 패널에 초안 한 개, 최대 32,767자이며 5분간 입력이 없으면 사라진다. 클라이언트가 문구를 전송하지 않으면 출력이 표시되지 않는다.
 
 ### 저장한 작업본 수정
 

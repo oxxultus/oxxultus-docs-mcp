@@ -10,6 +10,7 @@ READERS = {
     "parse_chunks": "analysis.chunks",
 }
 WRITERS = {
+    "copy_template": "compose.copy_template",
     "create_document": "compose.create",
     "add_chart": "compose.insert_chart",
     "add_image": "compose.insert_image",

@@ -2,7 +2,7 @@
 
 [첫 화면](../README.md) · [도구 목록](tools.md)
 
-MCP 서버는 하나다. Node.js가 클라이언트 연결과 입력 계약을 관리하고, 각 문서 요청을 별도 Python 프로세스에 전달한다. 미리보기 프로세스는 저장된 작업본을 감시하는 동안만 유지된다.
+MCP 서버는 하나다. Node.js가 클라이언트 연결과 입력 계약을 관리하고, 각 문서 요청을 별도 Python 프로세스에 전달한다. 미리보기 프로세스는 첫 저장 전부터 패널 세션 동안 유지된다.
 
 ```text
 server.mjs
@@ -33,11 +33,19 @@ server.mjs
 
 ## 저장에서 화면 갱신까지
 
-T3는 작업본이 생기기 전부터 경로를 감시한다. [뷰어](../preview/viewer.py)는 파일을 임시 디렉터리에 복사해 읽고, 결과를 게시하기 직전 파일의 수정 시각·크기·파일 식별자를 다시 확인한다. 패널은 보이는 동안 250ms 간격으로 상태를 읽으며 이미지 해시가 바뀐 쪽을 교체한다. 이 주기는 전체 렌더링 시간과 다르다.
+T3는 작업본이 생기기 전부터 경로를 감시한다. [뷰어](../preview/viewer.py)는 파일을 임시 디렉터리에 복사해 읽고, 결과를 게시하기 직전 파일의 수정 시각·크기·파일 식별자를 다시 확인한다. 패널은 보이는 동안 250ms 간격으로 상태를 읽으며 편집 보기에서는 작업본 해시가 바뀌면 문서를 다시 연다. 인쇄 보기에서는 이미지 해시가 바뀐 쪽을 교체한다. 이 주기는 전체 렌더링 시간과 다르다.
 
 - [한글](../formats/hangul/render.mjs)은 rhwp Canvas를 사용하고 그릴 수 없는 쪽은 SVG 경로로 재시도한다. PDF는 PDFium으로 그린다.
-- [Office 진입점](../preview/office.mjs)은 [Word](../formats/word/preview.mjs)·[PowerPoint](../formats/powerpoint/preview.mjs)·[Excel](../formats/excel/preview.mjs)로 분기한다. 세 모듈은 `@silurus/ooxml`로 파일을 읽고 [공통 Canvas](../core/canvas.mjs)에 그린다. 브라우저에는 원본 대신 페이지 이미지와 상태만 보낸다.
+- [Office 진입점](../preview/office.mjs)은 [Word](../formats/word/preview.mjs)·[PowerPoint](../formats/powerpoint/preview.mjs)·[Excel](../formats/excel/preview.mjs)로 분기한다. 세 모듈은 `@silurus/ooxml`로 파일을 읽고 [공통 Canvas](../core/canvas.mjs)에 그린다. 이 이미지 경로는 읽기 전용 및 인쇄 보기에 사용한다.
 - Office 인쇄 엔진이 있으면 빠른 보기 후 1.6초 동안 변경이 없는 파일을 백그라운드에서 하나씩 처리한다. 두 경로의 이미지 차이는 수정으로 세지 않는다. 인쇄 배치가 늦게 끝나도 새 저장본이나 선택 중인 영역을 바꾸지 않는다. 빠른 보기가 실패하면 인쇄 엔진으로 재시도한다.
+
+## T3 브라우저 편집기
+
+[작업 화면](../preview/workspace.js)이 탭·쪽 이동·확대·입력창을 관리한다. [브라우저 요청 처리](../preview/browser.py)는 현재 세션의 작업본 해시를 확인하고 로컬 패널에 문서 바이트와 편집 가능한 ID를 별도로 보낸다. 편집 보기에서는 서버의 페이지 이미지 생성을 건너뛴다. 원본과 MCP Apps는 기존 이미지 경로를 사용한다.
+
+- 각 형식의 `browser.mjs`가 같은 설치본의 WASM을 로드한다. [한글](../formats/hangul/browser.mjs)은 rhwp 좌표, [Word](../formats/word/browser.mjs)·[PPT](../formats/powerpoint/browser.mjs)·[Excel](../formats/excel/browser.mjs)은 [공통 Canvas](../core/browser-office.mjs)와 형식별 위치 정보를 사용한다. 대응이 불확실하면 클릭 대상을 만들지 않는다.
+- [초안 파서](../preview/drafts.py)는 임시 조판과 `phase=create`에서 같은 입력을 사용한다. 작성 중에는 텍스트를 먼저 보여 주고, 400ms 동안 입력이 멈추면 임시 파일을 생성해 조판한다. 이전 조판 결과가 늦게 도착하면 폐기한다.
+- [이력](../preview/history.py)은 패널 메모리에 작업본별로 보관한다. 복원 직전 현재 파일의 해시를 다시 확인한다. 첫 저장 전 상태로 돌아가 파일을 삭제하는 기능은 제공하지 않는다.
 
 ## T3 편집 권한과 이벤트
 

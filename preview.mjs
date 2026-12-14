@@ -135,7 +135,11 @@ export async function getSelection({ view_id }) {
   const s = matching[0]
   const r = await fetch(s.url + 'selection', { signal: AbortSignal.timeout(6000), redirect: 'error' })
   if (!r.ok) invalid()
-  const { file, page, box, image, candidates, source_sha256 } = await r.json()
+  const { file, page, box, image, candidates, source_sha256, target } = await r.json()
+  if (target) {
+    const selected = { path: s.files[file], page, source_sha256, target }
+    return { ...text(JSON.stringify(selected)), structuredContent: selected }
+  }
   if (!image) throw Error('선택 영역이 없거나 문서가 변경됐습니다. 새 영역을 선택하세요.')
   return {
     content: [

@@ -17,7 +17,7 @@ const digest = z.string().regex(/^[\da-f]{64}$/)
 const step = z.strictObject({
   view_id: z.string().regex(/^[\da-f]{16}$/),
   file: z.number().int().min(0).max(7).default(0),
-  phase: z.enum(['draft', 'start', 'append', 'commit', 'cancel']),
+  phase: z.enum(['draft', 'create', 'start', 'append', 'commit', 'cancel']),
   id: z.string().min(1).max(2048).optional(),
   expected_sha256: digest.optional(),
   stream_id: z
@@ -30,7 +30,7 @@ const step = z.strictObject({
 export const streamTool = {
   name: 'stream_document_text',
   description:
-    'For a new T3 output, call draft immediately with a stage label in id and optional first text. Send append with each new chunk and optional updated stage, using returned stream_id and sequence. Use # title, ## heading, tab-separated table rows and newline-separated paragraphs. This is an in-memory preview only. Save the same content via create_document or another writer, or cancel. For existing working copies, stream replacement text. Start with view_id, target id from inspect_document and expected_sha256. Append incoming text chunks in order using returned stream_id and sequence. Commit once to save or cancel to discard. file is zero-based. Never replay completed text as simulated generation.',
+    'For a new T3 output, call draft immediately with a stage label in id and optional first text. Send append with each new chunk and optional updated stage, using returned stream_id and sequence. Use # title, ## heading, tab-separated table rows and newline-separated paragraphs. Only a temporary proof is rendered before saving. Use phase=create with the latest cursor to save a # title draft directly, or use create_document for custom structure. Cancel to discard. For existing working copies, stream replacement text. Start with view_id, target id from inspect_document and expected_sha256. Append incoming text chunks in order using returned stream_id and sequence. Commit once to save or cancel to discard. file is zero-based. Never replay completed text as simulated generation.',
   inputSchema: z.toJSONSchema(step, { target: 'draft-7', io: 'input' }),
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 }
@@ -107,6 +107,30 @@ export async function streamText(args) {
     throw Error('이 세션이 만든 편집 가능한 작업본을 먼저 여세요.')
   const result = await writer(v, data)
   v.seen = Date.now()
-  if (data.phase === 'commit') await remember(path, result.sha256)
+  if (data.phase === 'commit' || data.phase === 'create') await remember(path, result.sha256)
+  return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+}
+
+const historyStep = z.strictObject({
+  view_id: z.string().regex(/^[\da-f]{16}$/),
+  file: z.number().int().min(0).max(7).default(0),
+  phase: z.enum(['undo', 'redo']),
+  expected_sha256: digest,
+})
+export const historyTool = {
+  name: 'document_history',
+  description:
+    'Undo or redo one saved revision of a currently open T3 working copy. Use the latest inspect_document hash and zero-based file index. Never restores an original.',
+  inputSchema: z.toJSONSchema(historyStep, { target: 'draft-7', io: 'input' }),
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+}
+export async function history(args) {
+  const { view_id, file, phase, expected_sha256: sha } = historyStep.parse(args)
+  const v = views.get(view_id)
+  const path = v?.paths[file]
+  if (!path || !working.has(path)) throw Error('열린 작업본이 필요합니다.')
+  const result = await writer(v, { file, phase, sha })
+  working.set(path, result.sha256)
+  v.seen = Date.now()
   return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
 }

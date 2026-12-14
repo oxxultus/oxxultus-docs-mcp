@@ -139,6 +139,7 @@ window.documentEditor = function ($) {
       }
     }
     root.replaceChildren(page)
+    window.dispatchEvent(new CustomEvent('doc-proof', { detail: { file, draft: d, page } }))
     if ($('follow').checked) root.parentElement.scrollTop = root.parentElement.scrollHeight
     return true
   }
@@ -162,6 +163,7 @@ window.documentEditor = function ($) {
       stream = new EventSource('events')
       stream.onmessage = (e) => {
         streaming = JSON.parse(e.data)
+        window.dispatchEvent(new CustomEvent('doc-stream', { detail: streaming }))
         renderDraft()
       }
       stream.onerror = () => {
@@ -198,7 +200,7 @@ window.documentEditor = function ($) {
     controls()
   }
   toggle.onclick = () => {
-    if (busy()) return
+    if (busy() || window.inlineActive?.()) return
     panel.hidden = !panel.hidden
     if (!panel.hidden) {
       load(offset, entry?.id)
@@ -268,6 +270,7 @@ window.documentEditor = function ($) {
   return {
     sync,
     renderWaiting,
+    writing: () => streaming?.file === file,
     busy,
     close() {
       stream?.close()

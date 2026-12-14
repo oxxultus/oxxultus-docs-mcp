@@ -4,10 +4,13 @@ import json
 import secrets
 import threading
 import time
+from zipfile import BadZipFile
 
 from core.files import digest, verify
 from document import invoke
 from formats import FORMATS
+from preview.history import History
+from preview.drafts import compose
 
 
 def text(value):
@@ -26,6 +29,7 @@ class Editor:
         self.paths = paths
         self.secret = secret
         self.owned = {}
+        self.history = History()
         self.new_files = {
             i
             for i, p in enumerate(paths)
@@ -96,6 +100,16 @@ class Editor:
             )
         return str(path)
 
+    def history_state(self, index):
+        with self.lock:
+            if index not in self.owned or (self.draft and self.draft["file"] == index):
+                return dict(can_undo=False, can_redo=False)
+            return self.history.state(index)
+
+    def record(self, index, sha):
+        self.owned[index] = sha
+        self.history.record(index, self.paths[index], sha)
+
     def save(self, index, sha, ident, before, value):
         path = self.check(index, sha)
         if not isinstance(ident, str) or not ident or len(ident) > 2048:
@@ -115,7 +129,7 @@ class Editor:
                 changes=[dict(id=ident, before=text(before), value=content)],
             ),
         )
-        self.owned[index] = result["sha256"]
+        self.record(index, result["sha256"])
         return {"sha256": result["sha256"], "edited": 1}
 
     def request(self, data, trusted):
@@ -123,6 +137,13 @@ class Editor:
             index = data["file"]
             path = self.current(index)
             phase = data["phase"]
+            if phase in ("undo", "redo"):
+                self.check(index, data["sha"])
+                if self.draft and self.draft["file"] == index:
+                    raise ValueError("AI 작성이 끝난 뒤 저장 기록을 변경하세요.")
+                sha = self.history.restore(index, data["sha"], phase, path)
+                self.owned[index] = sha
+                return dict(sha256=sha, **self.history.state(index))
             if not trusted:
                 source = self.check(index, data["sha"])
                 if phase == "fields":
@@ -153,7 +174,7 @@ class Editor:
             if phase == "grant":
                 if digest(verify(path)) != data["sha"]:
                     raise ValueError("최신 작업본이 아닙니다.")
-                self.owned[index] = data["sha"]
+                self.record(index, data["sha"])
                 if (
                     self.draft
                     and self.draft["file"] == index
@@ -235,6 +256,13 @@ class Editor:
                     text=text(draft["text"] + delta),
                     sequence=draft["sequence"] + 1,
                 )
+            elif phase == "create" and draft["sha"] is None:
+                if index in self.owned or path.exists():
+                    raise ValueError("새 작업본 경로가 필요합니다.")
+                result = invoke("create_document", compose(draft["text"], path))
+                self.record(index, result["sha256"])
+                self.publish(None, saved=index)
+                return result
             elif phase == "commit" and draft["sha"] and draft["sequence"]:
                 result = self.save(
                     index, draft["sha"], draft["id"], draft["before"], draft["text"]
@@ -262,6 +290,6 @@ class Editor:
             result = self.request(json.loads(handler.rfile.read(n)), trusted)
         except ValueError as exc:
             result = {"error": str(exc)[:300]}
-        except (KeyError, TypeError, IndexError, OSError):
+        except (KeyError, TypeError, IndexError, OSError, BadZipFile):
             result = {"error": "작업본과 입력 항목을 다시 확인하세요."}
         handler.send("application/json", json.dumps(result).encode())

@@ -25,6 +25,7 @@ from core.files import ROOT as PROJECT
 from core.rendering import office_pdf, run
 from formats.hangul.conversion import hangul
 from preview.editing import Editor
+from preview.browser import Browser
 
 EXTS = {".docx", ".xlsx", ".hwpx", ".hwp", ".pptx", ".pdf"}
 BASE = "/" + secrets.token_urlsafe(24) + "/"
@@ -124,6 +125,8 @@ def render(index, stamp, mode):
         if signature(PATHS[index]) != stamp:
             return
         d = DOCS[index]
+        if browser and index in browser.enabled and index in editor.owned:
+            return
         # Preserve a selected region until the next edit.
         if (
             mode == "print"
@@ -171,6 +174,7 @@ def print_layout(index, stamp):
 
 
 def watch():
+    global revision
     seen = [None] * len(PATHS)
     due = [0.0] * len(PATHS)
     refine = [0.0] * len(PATHS)
@@ -180,8 +184,13 @@ def watch():
             editor.expire()
         for i, path in enumerate(PATHS):
             sig = signature(path)
-            if seen[i] != sig:
-                seen[i] = sig
+            owned = editor.owned.get(i) if browser and i in browser.enabled else None
+            change = (sig, owned)
+            if seen[i] != change:
+                chosen = browser.selection if browser else None
+                if chosen and chosen[0] == i and chosen[1] != owned:
+                    browser.selection = None
+                seen[i] = change
                 attempts[i] = 0
                 refine[i] = 0
                 due[i] = time.monotonic() + 0.09
@@ -191,7 +200,28 @@ def watch():
                 due[i] = 0
                 office = path.suffix.lower() in OFFICE
                 try:
-                    if office and live:
+                    if owned:
+                        with tempfile.TemporaryDirectory(prefix="oxx-check-") as folder:
+                            local = snapshot(path, Path(folder))
+                            if hashlib.sha256(local.read_bytes()).hexdigest() != owned:
+                                raise ValueError(
+                                    "외부 변경이 감지되었습니다. 원본을 다시 확인하세요."
+                                )
+                        with lock:
+                            if signature(path) == sig and editor.owned.get(i) == owned:
+                                revision += 1
+                                DOCS[i].update(
+                                    state="ready",
+                                    mode="browser",
+                                    stamp=sig,
+                                    pages=[],
+                                    changed=[],
+                                    revision=revision,
+                                    source_sha=owned,
+                                    message="",
+                                    updated=int(time.time() * 1000),
+                                )
+                    elif office and live:
                         try:
                             render(i, sig, "direct")
                             if has_office:
@@ -238,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        policy = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+        policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-ancestors 'none'"
         self.send_header("Content-Security-Policy", policy)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -254,16 +284,37 @@ class Handler(BaseHTTPRequestHandler):
         key = self.path[len(BASE) :]
         if key == "events" and editor:
             return editor.events_to(self)
-        if key in ("", "app.js", "editor.js", "style.css"):
+        if browser and key in (
+            "docx_parser_bg.wasm",
+            "pptx_parser_bg.wasm",
+            "xlsx_parser_bg.wasm",
+        ):
+            return self.send(
+                "application/wasm",
+                (PROJECT / "node_modules/@silurus/ooxml/dist" / key).read_bytes(),
+            )
+        if browser and key == "rhwp_bg.wasm":
+            return self.send(
+                "application/wasm",
+                (PROJECT / "node_modules/@rhwp/core/rhwp_bg.wasm").read_bytes(),
+            )
+        if browser and key in ("hangul.js", "word.js", "powerpoint.js", "excel.js"):
+            return self.send(
+                "text/javascript; charset=utf-8", (ROOT / "dist" / key).read_bytes()
+            )
+        if key in ("", "app.js", "editor.js", "workspace.js", "style.css"):
             name = key or "index.html"
             mime = {
                 "index.html": "text/html; charset=utf-8",
+                "workspace.js": "text/javascript; charset=utf-8",
                 "app.js": "text/javascript; charset=utf-8",
                 "editor.js": "text/javascript; charset=utf-8",
                 "style.css": "text/css",
             }[name]
             return self.send(mime, (ROOT / name).read_bytes())
         if key == "selection":
+            if browser and (target := browser.target()):
+                return self.send("application/json", json.dumps(target).encode())
             with lock:
                 item = selection
                 if item is None:
@@ -320,6 +371,7 @@ class Handler(BaseHTTPRequestHandler):
                             for k, v in d.items()
                             if k not in ("stamp", "source_sha", "pages")
                         },
+                        history=editor.history_state(i) if editor else None,
                         can_draft=bool(
                             editor and i in editor.new_files and i not in editor.owned
                         ),
@@ -349,6 +401,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global selection
+        if browser and self.path.startswith(BASE):
+            action = self.path[len(BASE) :]
+            if action in ("source", "fields", "target", "mode", "proof"):
+                return browser.post(self, action)
         if editor and self.path in (BASE + "edit", BASE + "writer"):
             return editor.post(self, self.path == BASE + "writer")
         if self.path == BASE + "select" and self.headers.get("X-Preview") == "select":
@@ -392,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def start():
-    global server, initial, live, editor
+    global server, initial, live, editor, browser
     args = json.load(sys.stdin)
     live = args.get("live") is True
     files = args.get("files", [])
@@ -425,6 +481,7 @@ def start():
             )
         )
     editor = Editor(PATHS, args["secret"]) if live and args.get("secret") else None
+    browser = Browser(editor, snapshot) if editor else None
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     print(
         json.dumps(dict(kind="environment-port", port=server.server_port, path=BASE)),

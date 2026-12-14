@@ -15,7 +15,7 @@ const labels = {
 }
 let files = [],
   active = 0,
-  fit = 'width',
+  fit = bridge ? 'width' : 'page',
   factor = 1,
   current = '',
   painted = '',
@@ -24,7 +24,12 @@ let files = [],
   lastState = ''
 const selected = () => files[active]
 const editor=bridge ? null : window.documentEditor?.($)
+const workspace = bridge ? null : window.documentWorkspace?.($, editor, () => {
+  lastState = ''
+  display()
+})
 function scale() {
+  if (workspace?.visible()) return workspace.scale(fit, factor)
   const item = selected()?.pages[positions[active]]
   if (!item || !$('paper').firstChild) return
   const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap'))
@@ -44,6 +49,7 @@ function display(reset = false) {
   const f = selected()
   if (!f || stopped) return
   editor?.sync(active, f)
+  const wanted = positions[active] ?? 0
   const n = f.pages.length,
     i = (positions[active] = Math.max(0, Math.min(positions[active] || 0, n - 1)))
   const time = f.updated
@@ -72,6 +78,11 @@ function display(reset = false) {
   if (mode) $('stamp').textContent += ' · ' + mode
   $('status').textContent = labels[f.state]
   $('status').dataset.state = f.state
+  if (workspace?.sync(active, f, wanted, fit, factor)) {
+    current = painted = ''
+    positions[active] = wanted
+    return
+  }
   $('prev').disabled = i === 0
   $('next').disabled = i >= n - 1
   if (document.activeElement !== $('page')) $('page').value = n ? i + 1 : '–'
@@ -232,6 +243,7 @@ paper.onpointerup = async (e) => {
   }
 }
 function go(i) {
+  if (workspace?.visible()) return workspace.go(i)
   positions[active] = i
   display(true)
 }
@@ -241,13 +253,20 @@ function zoom(by) {
   fit = 'width'
   scale()
 }
+window.addEventListener('doc-stream', ({ detail }) => {
+  const i = detail?.file
+  if (!files[i] || i === active || !$('follow').checked || workspace?.busy() || editor?.busy(false)) return
+  active = i
+  display(true)
+})
 $('file').onchange = (e) => {
-  if(editor?.busy()){ e.target.value=active;return }
+  if(workspace?.busy() || editor?.busy()){ e.target.value=active;return }
   active = Number(e.target.value)
   display(true)
 }
-$('prev').onclick = () => go(positions[active] - 1)
-$('next').onclick = () => go(positions[active] + 1)
+const position = () => workspace?.visible() ? workspace.position() : positions[active]
+$('prev').onclick = () => go(position() - 1)
+$('next').onclick = () => go(position() + 1)
 $('plus').onclick = () => zoom(0.25)
 $('minus').onclick = () => zoom(-0.25)
 $('fit').onclick = () => {
@@ -260,11 +279,14 @@ $('page').onfocus = (e) => e.target.select()
 $('page').onkeydown = (e) => {
   if (e.key === 'Enter') e.target.blur()
   if (e.key === 'Escape') {
-    e.target.value = positions[active] + 1
+    e.target.value = position() + 1
     e.target.blur()
   }
 }
-$('page').onblur = (e) => go((parseInt(e.target.value, 10) || 1) - 1)
+$('page').onblur = (e) => {
+  const n = (parseInt(e.target.value, 10) || 1) - 1
+  go(n)
+}
 document.addEventListener('keydown', (e) => {
   if (
     stopped ||
@@ -291,13 +313,14 @@ document.addEventListener('keydown', (e) => {
 })
 new ResizeObserver(scale).observe(stage)
 $('stop').onclick = () => {
-  if(editor?.busy())return
+  if(workspace?.busy() || editor?.busy())return
   $('confirm').returnValue = ''
   $('confirm').showModal()
 }
 $('confirm').onclose = async () => {
   if ($('confirm').returnValue !== 'stop') return
   stopped = true
+  workspace?.close()
   editor?.close()
   try {
     await (bridge ? bridge('close') : fetch('close', { method: 'POST', headers: { 'X-Preview': 'stop' } }))
@@ -328,6 +351,7 @@ async function poll() {
       latest = 0
     files = data.files
     failures = 0
+    if (first) workspace?.init(files,data.initial)
     if (first) {
       files.forEach((f, i) => $('file').add(new Option(f.name, i)))
       if (files.length === 1) {
@@ -336,7 +360,7 @@ async function poll() {
       }
     }
     files.forEach((f, i) => {
-      if (!f.pages.length || f.revision === seen[i]) return
+      if ((!f.pages.length && f.mode !== 'browser') || f.revision === seen[i]) return
       if (!seen[i]) positions[i] = i === 0 ? data.initial - 1 : 0
       const settled = f.mode === 'print' && lastModes[i] === 'direct'
       lastModes[i] = f.mode
@@ -347,7 +371,7 @@ async function poll() {
       }
       seen[i] = f.revision
     })
-    if(editor?.busy(false))focus=-1
+    if(workspace?.busy() || editor?.busy(false))focus=-1
     if (focus >= 0) active = focus
     display(focus >= 0)
     lastState = state

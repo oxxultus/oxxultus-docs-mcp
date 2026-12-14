@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>문서 미리보기</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<script defer src="workspace.js"></script>
 <script defer src="editor.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -19,6 +21,7 @@
     <span id="status" role="status">연결 중</span>
     <button id="stop" title="미리보기 종료" aria-label="미리보기 종료"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </div>
+  <nav id="tabs" aria-label="열린 문서" hidden></nav>
   <div class="sub">
     <span id="stamp"></span>
     <label class="toggle" title="문서가 갱신되면 바뀐 페이지로 이동합니다"><input id="follow" type="checkbox" role="switch" checked>변경 쪽 따라가기</label>
@@ -26,7 +29,18 @@
   <div class="pickbar">
     <button id="pick" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4M9 12h6m-3-3v6"/></svg>영역 지정</button>
     <button id="editToggle" aria-expanded="false" aria-controls="editor" hidden>직접 편집</button>
+    <div id="actions" hidden>
+      <button id="pagesButton" aria-label="쪽 목록" title="쪽 목록" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5 9h2m-2 5h2"/></svg></button>
+      <button id="undo" aria-label="실행 취소" title="실행 취소 (Ctrl/⌘ Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6"/></svg></button>
+      <button id="redo" aria-label="다시 실행" title="다시 실행 (Ctrl/⌘ Shift Z)" disabled><svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6"/></svg></button>
+      <button id="switchMode">인쇄 보기</button>
+    </div>
     <span id="hint" role="status">수정할 부분을 표시할 수 있습니다.</span>
+  </div>
+  <div id="inlineBar" hidden>
+    <span id="inlineNote" role="status"></span>
+    <button id="cancelInline">취소</button>
+    <button id="saveInline">저장</button>
   </div>
   <section id="editor" hidden aria-label="작업본 편집">
     <div class="edit-row">
@@ -49,6 +63,10 @@
   </section>
 </header>
 <main tabindex="0" aria-label="문서 내용">
+  <div id="workspace" hidden>
+    <nav id="thumbs" aria-label="쪽 목록" hidden></nav>
+    <div id="sheets" tabindex="0" aria-label="문서 편집"></div>
+  </div>
   <div id="paper" hidden></div>
   <div id="empty" role="status">첫 화면을 준비하고 있습니다.</div>
 </main>

@@ -20,6 +20,7 @@ const page = html
     '<link rel="stylesheet" href="style.css">',
     () => '<style>' + css + '\nbody{height:640px}</style>',
   )
+  .replace('<script defer src="workspace.js"></script>', '')
   .replace('<script defer src="editor.js"></script>', '')
   .replace('<script defer src="app.js"></script>', '')
   .replace('</body>', () => '<script>' + script + '</script></body>')
@@ -30,3 +31,16 @@ if (
 )
   throw Error('Invalid widget')
 await writeFile(new URL('./widget.html', import.meta.url), page)
+
+for (const format of ['hangul', 'word', 'powerpoint', 'excel']) {
+  await build({
+    entryPoints: [fileURLToPath(new URL('./formats/' + format + '/browser.mjs', import.meta.url))],
+    outfile: fileURLToPath(new URL('./preview/dist/' + format + '.js', import.meta.url)),
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    bundle: true,
+    minify: true,
+    legalComments: 'inline',
+  })
+}

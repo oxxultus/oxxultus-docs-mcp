@@ -69,3 +69,15 @@ def insert_image(a, target):
     mm = min(a.get("width_mm", 110), 180 / ratio)
     adapter(target.suffix, "write").insert_image(a, p, target, buf, mm, ratio)
     return {"image": pic.name}
+
+
+def copy_template(a, path):
+    """Copy the original package byte-for-byte before the first edit."""
+    from shutil import copyfile
+    from core.files import digest
+
+    original = check_input(a, path, FORMATS)
+    copyfile(original, path)
+    if a.get("source_sha256") and digest(path) != a["source_sha256"]:
+        raise ValueError("복사 중 원본이 바뀌었습니다.")
+    return {"format": path.suffix[1:]}
