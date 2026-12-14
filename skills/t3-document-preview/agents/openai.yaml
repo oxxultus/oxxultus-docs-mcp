@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oxxultus Docs"
+  short_description: "데이터로 문서를 만들고, 양식을 채우고, 미리보기에서 지정한 부분을 수정합니다"
+  default_prompt: "$t3-document-preview 스킬로 원본을 보존하며 문서를 작성하고 작업본을 미리보기로 보여 주세요."
