@@ -1,6 +1,6 @@
 {
   "name": "oxxultus-docs",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,10 @@
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@napi-rs/canvas": "1.2.1",
     "@resvg/resvg-js": "2.6.2",
     "@rhwp/core": "0.9.2",
+    "@silurus/ooxml": "0.91.2",
     "tesseract.js": "7.0.0",
     "zod": "4.6.7"
   },

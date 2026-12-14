@@ -27,7 +27,17 @@ try {
       ),
     )
   else if (action === 'render') {
+    const direct = await import('./canvas.mjs').catch(() => null)
     for (let i = 0; i < n; i++) {
+      const file = join(out, 'page-' + String(i + 1).padStart(3, '0') + '.png')
+      if (direct) {
+        try {
+          writeFileSync(file, await direct.drawPage(doc, i))
+          continue
+        } catch {
+          // Fall back for unsupported drawing primitives or missing native bindings.
+        }
+      }
       const svg = doc.renderPageSvg(i)
       const image = new Resvg(svg, {
         fitTo: { mode: 'width', value: 1320 },
@@ -41,7 +51,7 @@ try {
           serifFamily: process.platform === 'win32' ? 'Noto Sans CJK KR' : 'AppleMyungjo',
         },
       }).render()
-      writeFileSync(join(out, 'page-' + String(i + 1).padStart(3, '0') + '.png'), image.asPng())
+      writeFileSync(file, image.asPng())
     }
   } else throw Error('Invalid operation')
 } finally {

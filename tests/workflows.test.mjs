@@ -159,7 +159,7 @@ c.save()
   )
 })
 test('editable workbook and presentation charts, non-overwriting calculations and image embedding', async (t) => {
-  const { file, run, fail } = await setup(t)
+  const { file, run, call, fail } = await setup(t)
   const data = [
     ['지역', '수량'],
     ['서울', 14],
@@ -188,6 +188,20 @@ test('editable workbook and presentation charts, non-overwriting calculations an
       ]),
     )
     assert(names.some((n) => /^(?:BinData\/|.*\/media\/)/.test(n)))
+    if (ext === 'hwpx') {
+      const preview = await call('render_page', { path: inserted.path, page: 1 })
+      const pixels = execFileSync(
+        python,
+        [
+          '-I',
+          '-B',
+          '-c',
+          'import sys,io;from PIL import Image;im=Image.open(io.BytesIO(sys.stdin.buffer.read()));print(sum(n for n,c in im.convert("RGB").getcolors(im.width*im.height) if c==(24,64,88)))',
+        ],
+        { input: Buffer.from(preview.content[1].data, 'base64') },
+      )
+      assert(Number(pixels) > 5000, 'The embedded image must be visible on the first render')
+    }
     if (ext === 'xlsx' || ext === 'pptx') {
       const r = await run('add_chart', {
         path,

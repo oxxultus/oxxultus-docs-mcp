@@ -16,7 +16,7 @@
 
 [README의 명령](../README.md#시작하기)을 사용한다. `setup/bootstrap.py`는 저장소 안에 Python 가상환경을 만들고 npm 패키지를 설치한다. 미리보기 위젯을 빌드하고 Noto CJK 글꼴 및 필요한 OCR 데이터를 해시 확인 후 저장한다. macOS는 Vision, Windows는 한국어·영어 Tesseract를 사용한다.
 
-`--office`는 LibreOffice의 설치 폴더를 받는다. 생략해도 문서 작성·양식 편집·한글 렌더링·PDF 처리를 사용할 수 있다. Word·Excel·PowerPoint의 페이지 렌더링과 PDF 내보내기, 해당 기능을 포함하는 전체 통합 테스트에는 필요하다. 이 옵션으로 설치하면 필요한 라이브러리를 `runtime/native/office`로 복사한다.
+`--office`는 LibreOffice의 설치 폴더를 받는다. 생략해도 T3에서 Word·PowerPoint의 빠른 보기와 Excel 셀 미리보기, 한글·PDF 렌더링을 사용할 수 있다. Office 문서의 인쇄 배치, MCP Apps 미리보기, 페이지 내보내기와 PDF 변환, 전체 통합 테스트에는 필요하다. 이 옵션으로 설치하면 필요한 라이브러리를 `runtime/native/office`로 복사한다.
 
 업데이트할 때는 연결을 정지하고 Git 변경을 받은 다음 같은 설치 명령과 검사를 반복한다. 런타임 구성을 바꿀 때는 새 폴더에서 설치해 확인한 후 전환한다. macOS 소스 설치는 원래 Node 실행 파일을 연결하므로 해당 Node 설치를 유지한다. 폴더를 이동하면 가상환경과 경로 설정을 새로 만든다.
 
@@ -32,7 +32,7 @@
 
 연결 검사는 새 세션에서 `tools/list`와 `document_workflow` 프롬프트를 확인한다. 명령을 터미널에서 직접 실행하면 JSON-RPC 입력을 기다린다. 이 프로그램은 웹 UI를 띄우는 설치 마법사를 제공하지 않는다.
 
-- T3에서 미리보기를 요청하면 `preview_status` 확인 후 `open_document_preview`의 `surface`를 `t3`로 지정한다. 반환된 비공개 `target`으로 패널을 연다.
+- T3에서 문서 작성과 수정 시 사용자가 미리보기를 끄지 않았다면 첫 저장 전에 `preview_status` 확인 후 `open_document_preview`의 `surface`를 `t3`로 지정한다. 반환된 비공개 `target`을 `preview_open`으로 연다. MCP는 화면을 직접 열 수 없으므로 T3 에이전트에 미리보기 도구와 [문서 스킬](../skills/t3-document-preview/SKILL.md)이 필요하다. 버전을 올린 뒤 에이전트 연결을 새로 시작한다.
 - MCP Apps 호스트는 `surface`를 `app`으로 지정한다. 위젯 없이도 문서 도구를 이용할 수 있다. ChatGPT·Claude의 모든 버전에서 로컬 stdio 연결이나 동일한 사이드바가 지원된다는 보장은 없다. 원격 URL만 받는 클라이언트에는 이 로컬 구성을 바로 사용할 수 없다.
 - 내장 스킬은 `docs://oxxultus/skills/t3-document-preview/SKILL.md`에서 읽거나 `document_workflow` 프롬프트로 불러온다.
 

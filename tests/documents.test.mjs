@@ -132,6 +132,10 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
       files.map(() => 'ready'),
       JSON.stringify(info.files.map((f) => f.message)),
     )
+    assert.equal(info.files[1].mode, 'native')
+    assert.equal(info.files[3].mode, 'direct')
+    // Wait for print layout so the subsequent edit crosses the two renderers.
+    info = await until(state, (s) => [0, 2, 3].every((i) => s.files[i].mode === 'print'))
     const key = '0/1/' + info.files[0].pages[1][2]
     const select = await fetch(base + 'select', {
       method: 'POST',
@@ -154,7 +158,10 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
       expected_sha256: rows[0].sha256,
       changes: [{ id, value: '수정본' }],
     })
-    const next = await until(state, (d) => d.files[0].revision > info.files[0].revision)
+    const next = await until(
+      state,
+      (d) => d.files[0].mode === 'direct' && d.files[0].revision > info.files[0].revision,
+    )
     assert.deepEqual(next.files[0].changed, [2])
     assert((await c.callTool({ name: 'get_preview_selection', arguments: { view_id } })).isError)
   } finally {
@@ -236,6 +243,10 @@ test('MCP Apps host handshake, page resources and session isolation', async (t) 
       d.querySelector('#paper img')?.src?.startsWith('data:image/png'),
       JSON.stringify(methods.slice(0, 8)) + ' ' + d.querySelector('#empty')?.textContent,
     )
+    // jsdom does not decode images. Signal the first fully loaded frame.
+    assert(d.getElementById('pick').disabled)
+    d.querySelector('#paper img').dispatchEvent(new dom.window.Event('load'))
+    assert(!d.getElementById('pick').disabled)
     const paper = d.getElementById('paper')
     paper.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 580 })
     paper.setPointerCapture = () => {}

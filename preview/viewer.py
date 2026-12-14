@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -19,8 +20,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT.parent), str(ROOT.parent / "python")]
-from core.files import path_of, verify
-from core.rendering import office_pdf
+from core.files import NODE, path_of, verify
+from core.files import ROOT as PROJECT
+from core.rendering import office_pdf, run
 from formats.hangul.conversion import hangul
 
 EXTS = {".docx", ".xlsx", ".hwpx", ".hwp", ".pptx", ".pdf"}
@@ -32,6 +34,10 @@ DOCS = []
 lock = threading.Lock()
 last_seen = time.monotonic()
 revision = 0
+OFFICE = {".docx", ".pptx", ".xlsx"}
+has_office = (PROJECT / "runtime/native/office").is_dir()
+printing = threading.Semaphore(1)
+direct_hashes = {}
 
 
 def signature(path):
@@ -69,10 +75,13 @@ def snapshot(path, work):
     return local
 
 
-def pages(local, work):
+def pages(local, work, direct=False):
     verify(local)
-    if local.suffix in (".hwp", ".hwpx"):
-        hangul(local, "render", work)
+    if direct or local.suffix in (".hwp", ".hwpx"):
+        if direct:
+            run(NODE, ROOT / "office.mjs", local, work)
+        else:
+            hangul(local, "render", work)
         for path in sorted(work.glob("page-*.png")):
             with Image.open(path) as img:
                 size = img.size
@@ -95,54 +104,75 @@ def pages(local, work):
 selection = None
 
 
-def render(index, stamp):
+def render(index, stamp, mode):
     global revision
+    with tempfile.TemporaryDirectory(prefix="t3-read-") as folder:
+        work = Path(folder)
+        local = snapshot(PATHS[index], work)
+        source_sha = hashlib.sha256(local.read_bytes()).hexdigest()
+        parts = []
+        size = 0
+        for w, h, mime, body in pages(local, work, mode == "direct"):
+            size += len(body)
+            if size > 200 * 1024 * 1024:
+                raise ValueError("미리보기 크기가 200MB를 넘습니다.")
+            parts.append((w, h, hashlib.sha256(body).hexdigest()[:20], mime, body))
+        if not parts:
+            raise RuntimeError("empty")
     with lock:
-        d = DOCS[index]
-        d["state"] = "working"
-    try:
-        with tempfile.TemporaryDirectory(prefix="t3-read-") as folder:
-            work = Path(folder)
-            local = snapshot(PATHS[index], work)
-            source_sha = hashlib.sha256(local.read_bytes()).hexdigest()
-            parts = []
-            size = 0
-            for w, h, mime, body in pages(local, work):
-                size += len(body)
-                if size > 200 * 1024 * 1024:
-                    raise ValueError("미리보기 크기가 200MB를 넘습니다.")
-                parts.append((w, h, hashlib.sha256(body).hexdigest()[:20], mime, body))
-            if not parts:
-                raise RuntimeError("empty")
         if signature(PATHS[index]) != stamp:
             return
-        with lock:
-            old = d["pages"]
-            changed = [
-                i + 1 for i, p in enumerate(parts) if i >= len(old) or p[2] != old[i][2]
-            ]
-            if changed or len(old) != len(parts):
-                revision += 1
-                d.update(
-                    pages=parts,
-                    revision=revision,
-                    changed=changed,
-                    updated=int(time.time() * 1000),
-                )
-            d.update(state="ready", message="", source_sha=source_sha, stamp=stamp)
-    except Exception as e:
-        with lock:
+        d = DOCS[index]
+        # Preserve a selected region until the next edit.
+        if (
+            mode == "print"
+            and selection
+            and selection[0] == index
+            and selection[4] == source_sha
+        ):
+            return
+        previous = [part[2] for part in d["pages"]]
+        current = [part[2] for part in parts]
+        # Compare consecutive edits in the same layout, never canvas against PDF.
+        before = previous
+        if mode == "direct":
+            before = direct_hashes.get(index, [])
+            direct_hashes[index] = current
+        changed = [
+            i + 1 for i, h in enumerate(current) if i >= len(before) or h != before[i]
+        ]
+        if previous != current or d.get("source_sha") != source_sha:
+            revision += 1
             d.update(
-                state="error",
-                message=str(e)
-                if type(e) is ValueError
-                else "완전한 파일이 저장되면 다시 표시합니다.",
+                pages=parts,
+                revision=revision,
+                changed=changed,
+                updated=int(time.time() * 1000),
             )
+        d.update(
+            state="ready", mode=mode, message="", source_sha=source_sha, stamp=stamp
+        )
+
+
+def print_layout(index, stamp):
+    try:
+        if signature(PATHS[index]) == stamp:
+            render(index, stamp, "print")
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        # Keep the direct preview, with an explicit indication that print layout failed.
+        with lock:
+            if DOCS[index].get("stamp") == stamp:
+                DOCS[index]["message"] = (
+                    "인쇄 배치를 표시할 수 없어 빠른 보기를 유지합니다."
+                )
+    finally:
+        printing.release()
 
 
 def watch():
     seen = [None] * len(PATHS)
     due = [0.0] * len(PATHS)
+    refine = [0.0] * len(PATHS)
     attempts = [0] * len(PATHS)
     while time.monotonic() - last_seen < 1200:
         for i, path in enumerate(PATHS):
@@ -150,16 +180,48 @@ def watch():
             if seen[i] != sig:
                 seen[i] = sig
                 attempts[i] = 0
-                due[i] = time.monotonic() + 0.3
+                refine[i] = 0
+                due[i] = time.monotonic() + 0.09
                 with lock:
                     DOCS[i]["state"] = "working" if sig else "waiting"
             if sig and due[i] and time.monotonic() >= due[i]:
                 due[i] = 0
-                render(i, sig)
-                if DOCS[i]["state"] == "error" and attempts[i] < 2:
-                    attempts[i] += 1
-                    due[i] = time.monotonic() + attempts[i] * 1.25
-        time.sleep(0.25)
+                office = path.suffix.lower() in OFFICE
+                try:
+                    if office and live:
+                        try:
+                            render(i, sig, "direct")
+                            if has_office:
+                                refine[i] = time.monotonic() + 1.6
+                        except Exception:
+                            if not has_office:
+                                raise
+                            render(i, sig, "print")
+                    else:
+                        render(i, sig, "print" if office else "native")
+                except Exception as e:
+                    if signature(path) != sig:
+                        continue
+                    with lock:
+                        DOCS[i].update(
+                            state="error",
+                            message=str(e)
+                            if type(e) is ValueError
+                            else "완전한 파일이 저장되면 다시 표시합니다.",
+                        )
+                    if attempts[i] < 2:
+                        attempts[i] += 1
+                        due[i] = time.monotonic() + attempts[i] * 1.25
+            if (
+                refine[i]
+                and time.monotonic() >= refine[i]
+                and printing.acquire(blocking=False)
+            ):
+                refine[i] = 0
+                threading.Thread(
+                    target=print_layout, args=(i, sig), daemon=True
+                ).start()
+        time.sleep(0.08 if live else 0.25)
     server.shutdown()
 
 
@@ -292,6 +354,10 @@ class Handler(BaseHTTPRequestHandler):
                     if not (0 <= x < u <= 1 and 0 <= y < v <= 1):
                         raise ValueError()
                     with lock:
+                        if DOCS[fi]["state"] != "ready" or signature(PATHS[fi]) != DOCS[
+                            fi
+                        ].get("stamp"):
+                            raise ValueError()
                         page = DOCS[fi]["pages"][pi]
                         if (
                             page[2] != rev
@@ -310,8 +376,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def start():
-    global server, initial
+    global server, initial, live
     args = json.load(sys.stdin)
+    live = args.get("live") is True
     files = args.get("files", [])
     if not isinstance(files, list) or not 1 <= len(files) <= 8:
         raise ValueError("문서 1~8개를 지정하세요.")

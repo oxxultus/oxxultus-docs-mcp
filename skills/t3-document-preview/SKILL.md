@@ -1,6 +1,6 @@
 ---
 name: t3-document-preview
-description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel을 작성하거나 기존 양식을 채우고 특정 문구·표·셀을 수정할 때 사용한다. T3, ChatGPT 데스크톱, Claude에서 실시간 문서 미리보기 요청에도 사용한다. Data to editable documents, template filling, targeted revisions and live preview.
+description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel을 작성하거나 기존 양식을 채우고 특정 문구·표·셀을 수정할 때 사용한다. T3에서는 문서 생성·수정 전에 사이드바를 열어 저장할 때마다 진행 상황을 표시한다. ChatGPT 데스크톱과 Claude의 실시간 미리보기 요청에도 사용한다. Data to editable documents, template filling, targeted revisions and live preview.
 ---
 
 # Oxxultus Docs
@@ -24,10 +24,12 @@ description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel�
 - 인장과 서명 이미지는 문서·이미지·위치에 대한 사용자 확인 후에만 적용한다. 인증서 기반 전자서명으로 표현하지 않는다. `mask_text`는 보이는 문자열을 치환한다. 외부 배포용 비식별 처리를 보장하지 않는다.
 - PDF 수치를 인용할 때는 원본 버전·쪽 번호·원문을 함께 기록한다. `verify_extraction_batch`는 인용문과 추출값의 문자 일치만 검사한다. 금액·수량·단위 및 문맥은 별도로 확인한다. 값·인용문이 담긴 JSON은 민감 자료로 취급한다.
 
-## 사용자가 실시간으로 보길 요청한 경우
+## T3 사이드바에서 작성 과정 보여 주기
 
-- 작성 전 `open_document_preview`에 `files`로 DOCX, PPTX, XLSX, HWPX, HWP, PDF 작업본의 절대 경로 1~8개를 전달한다. 상위 폴더가 있으면 첫 저장 전에도 가능하다. `page`는 1부터 시작한다. 같은 경로에 절·슬라이드 단위로 저장한다. 문서 앱을 직접 실행할 필요가 없다.
-- T3에서는 먼저 `preview_status`를 사용한다. 같은 문서 패널이 없으면 `surface: "t3"`로 미리보기를 시작하고 비공개 `target`을 `preview_open`에 넘긴다. `open: true`, `reuseExistingTab: false`로 열고 요청받은 탭을 유지한다. 접속 토큰을 채팅에 출력하지 않는다.
+- T3에서 문서를 만들거나 수정할 때는 사용자가 미리보기를 끈 경우를 제외하고 첫 저장 전에 작업본 패널을 연다. 읽기·분석만 하거나 임시 파일을 만들 때는 열지 않는다. 다른 클라이언트에서는 사용자가 요청한 경우에 연다.
+- T3에서 먼저 `preview_status`를 확인한다. 같은 작업본의 패널이 있으면 재사용한다. 없으면 `open_document_preview`에 `surface: "t3"`와 작업본 절대 경로 배열 `files`를 전달한다. 상위 폴더가 있으면 DOCX, PPTX, XLSX, HWPX, HWP, PDF 파일 1`8개를 첫 저장 전부터 지정할 수 있다. `page`는 1부터 시작한다.
+- 반환된 비공개 `target`을 `preview_open`에 `open: true`, `reuseExistingTab: false`로 전달한다. 표시 여부를 확인하고 같은 탭을 유지한다. 주소와 토큰을 채팅에 출력하지 않는다.
+- 첫 절·슬라이드·시트가 준비되면 바로 저장한다. 이후 완성한 단위마다 같은 작업본에 앞서 작성한 내용을 포함해 저장한다. 같은 세션의 직전 저장에서 받은 `sha256`을 `expected_sha256`으로 전달한다. 다른 사람이 바꾼 파일은 덮어쓰지 않는다. 패널은 저장본을 갱신하므로 마지막에 한 번만 저장하면 작성 과정이 보이지 않는다.
 - ChatGPT 데스크톱과 Claude 등 MCP Apps 호스트에서는 `surface: "app"`을 사용한다. 표시 위치와 상호작용 지원은 앱에 따라 다르다. 도구 호출만으로 화면이 열렸다고 단정하지 않는다.
 - 사용자가 영역을 표시하고 수정을 지시하면 `get_preview_selection`으로 선택 이미지를 읽는다. PowerPoint는 후보 ID와 원본 해시도 확인한다. 문서의 실제 ID와 대조하고 지시한 부분만 수정한다. 선택 자체는 편집 동의가 아니다. 저장한 뒤 동일 작업본을 확인한다.
-- 파일당 최대 100MB, 150쪽이다. LibreOffice, rhwp, PDFium 변환 결과는 원본 앱의 조판과 다를 수 있다. 패널 조회가 20분간 없으면 세션이 종료된다.
+- 파일당 최대 100MB, 150쪽이다. 빠른 보기와 인쇄 배치는 원본 앱의 조판과 다를 수 있다. Excel의 빠른 보기에는 저장된 셀을 표시하며 수식 재계산과 차트 검수는 별도로 한다. 패널 조회가 20분간 없으면 세션이 종료된다.

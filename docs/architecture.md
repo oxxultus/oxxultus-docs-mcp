@@ -31,6 +31,14 @@ server.mjs
 | 경로·원본·동시 저장 보호 | [actions.mjs](../actions.mjs)의 세션 기록, [document.py](../document.py)의 원본 해시 검사, [core/files.py](../core/files.py)의 임시 파일·잠금·저장 |
 | 렌더링·미리보기 | [core/rendering.py](../core/rendering.py), [native](../native), [preview/viewer.py](../preview/viewer.py), [preview/app.js](../preview/app.js), [widget.mjs](../widget.mjs) |
 
+## 저장에서 화면 갱신까지
+
+T3는 작업본이 생기기 전부터 경로를 감시한다. [뷰어](../preview/viewer.py)는 파일을 임시 디렉터리에 복사해 읽고, 결과를 게시하기 직전 파일의 수정 시각·크기·파일 식별자를 다시 확인한다. 패널은 보이는 동안 250ms 간격으로 상태를 읽으며 이미지 해시가 바뀐 쪽을 교체한다. 이 주기는 전체 렌더링 시간과 다르다.
+
+- [한글](../formats/hangul/render.mjs)은 rhwp Canvas를 사용하고 그릴 수 없는 쪽은 SVG 경로로 재시도한다. PDF는 PDFium으로 그린다.
+- [Office 진입점](../preview/office.mjs)은 [Word](../formats/word/preview.mjs)·[PowerPoint](../formats/powerpoint/preview.mjs)·[Excel](../formats/excel/preview.mjs)로 분기한다. 세 모듈은 `@silurus/ooxml`로 파일을 읽고 [공통 Canvas](../core/canvas.mjs)에 그린다. 브라우저에는 원본 대신 페이지 이미지와 상태만 보낸다.
+- Office 인쇄 엔진이 있으면 빠른 보기 후 1.6초 동안 변경이 없는 파일을 백그라운드에서 하나씩 처리한다. 두 경로의 이미지 차이는 수정으로 세지 않는다. 인쇄 배치가 늦게 끝나도 새 저장본이나 선택 중인 영역을 바꾸지 않는다. 빠른 보기가 실패하면 인쇄 엔진으로 재시도한다.
+
 ## 도구 추가
 
 1. 해당 형식의 패키지에 구현한다. 읽기는 `handler(args)`, 쓰기는 `handler(args, target)`으로 정의하고 결과 사전을 반환한다. 쓰기 함수는 공통 계층이 준 임시 `target`에만 기록한다.

@@ -21,9 +21,17 @@ AI 클라이언트가 요청을 해석하고 본문을 작성합니다. 이 서�
 | PDF | 추출·비교, 쪽 구성, 양식·서명란, CSV 일괄 작성, 원문 대조 | [양식과 서명란](docs/pdf-forms.md) · [인용 검증](docs/tools.md#pdf-원문-대조) |
 | 이미지·스캔 | 지정 영역 렌더링, 한영 OCR, 이미지 삽입 | [검수와 미리보기](docs/tools.md#검수와-미리보기) |
 
+## T3에서 작성 과정 보기
+
+`--t3`로 연결하면 에이전트에 문서 작성·수정 전 사이드바를 열도록 안내합니다. 첫 저장 전에 대기 화면을 열고 절·슬라이드·시트 단위로 같은 작업본에 저장합니다. 바뀐 쪽을 따라가며, 패널에서 자동 이동을 끌 수 있습니다. 미리보기가 필요 없으면 요청할 때 알려 주세요.
+
+- 한글은 rhwp로 페이지를 직접 그립니다. DOCX와 PPTX는 [OOXML 렌더러](https://github.com/yukiyokotani/office-open-xml-viewer)로, XLSX는 시트별 셀로 먼저 표시합니다.
+- `--office`로 설치하면 Word·PowerPoint·Excel은 저장이 잠시 멈춘 뒤 인쇄 배치로 바뀝니다. Excel의 셀 미리보기에는 숨긴 행·열과 차트를 표시하지 않으며 수식을 재계산하지 않습니다.
+- 패널은 T3 도구를 사용할 수 있는 에이전트가 엽니다. 저장 전 입력 중인 글자는 표시되지 않습니다. 한 번만 저장하면 결과도 한 번만 표시됩니다.
+
 ## 시작하기
 
-Python 3.12, Node.js 22 이상과 npm이 필요합니다. macOS는 Swift 컴파일러, Windows에서 Office 미리보기를 빌드할 때는 Zig가 필요합니다. 아래 예시는 LibreOffice가 설치된 경우입니다. 경로가 다르면 `--office` 값을 바꾸세요.
+Python 3.12, Node.js 22 이상과 npm이 필요합니다. macOS는 Swift 컴파일러, Windows에서 Office 인쇄 배치와 PDF 내보내기를 빌드할 때는 Zig가 필요합니다. 아래 예시는 LibreOffice가 설치된 경우입니다. 경로가 다르면 `--office` 값을 바꾸세요.
 
 ```sh
 git clone https://github.com/oxxultus/oxxultus-docs-mcp.git
@@ -53,7 +61,7 @@ node setup/config.mjs
 1. **원본 확인** · `read_data`로 시트와 범위를 읽습니다. 양식은 `inspect_document`와 `parse_form`으로 편집 ID와 레이블 후보를 확인합니다.
 2. **작성본 만들기** · [기존 양식](docs/tables.md)은 `fill_template`으로 채웁니다. 양식이 없으면 `create_document`에 제목·본문·표를 전달합니다. 첫 저장에는 새 출력 경로를 씁니다.
 3. **검수** · `compare_documents`와 `validate_document`로 변경된 값과 누락 항목을 찾고, `render_page`로 쪽 나눔과 배치를 확인합니다.
-4. **지정 수정** · 미리보기를 요청한 경우 저장할 때마다 작업본이 갱신됩니다. 사용자가 표시한 위치와 실제 문서 ID를 대조한 뒤 필요한 부분을 수정합니다.
+4. **지정 수정** · 열려 있는 미리보기는 저장할 때마다 갱신됩니다. 사용자가 표시한 위치와 실제 문서 ID를 대조한 뒤 필요한 부분을 수정합니다.
 
 ## 범위와 주의사항
 

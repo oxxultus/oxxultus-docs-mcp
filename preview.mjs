@@ -19,7 +19,10 @@ export function previewTools(t3) {
       name: 'open_document_preview',
       title: 'Oxxultus 문서 미리보기',
       description:
-        'Only when requested, follow saved DOCX, XLSX, PPTX, HWPX, HWP or PDF working files. For T3 call preview_status first, use surface=t3 and pass target privately to preview_open. For MCP Apps (ChatGPT Desktop or Claude) use surface=app.',
+        (t3
+          ? 'In T3 start before the first write unless the user opts out. Save one section, slide or sheet at a time to the same working copy. '
+          : 'Start a requested preview before the first write. ') +
+        'Follow saved DOCX, XLSX, PPTX, HWPX, HWP or PDF working files. For T3 call preview_status first, use surface=t3 and pass target privately to preview_open. For MCP Apps (ChatGPT Desktop or Claude) use surface=app.',
       annotations: readonly,
       inputSchema: {
         type: 'object',
@@ -77,7 +80,7 @@ export async function startPreview(args, t3) {
     !files.every((p) => isLocalPath(p))
   )
     throw Error('문서 경로와 시작 쪽을 확인하세요.')
-  const target = await open({ files, page })
+  const target = await open({ files, page, live: surface === 't3' })
   const session = randomBytes(24).toString('hex')
   const view_id = randomBytes(8).toString('hex')
   sessions.set(session, {

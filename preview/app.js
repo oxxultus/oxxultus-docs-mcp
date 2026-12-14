@@ -3,7 +3,8 @@ const $ = (id) => document.getElementById(id)
 const stage = document.querySelector('main')
 const bridge = globalThis.oxxDocumentBridge
 const positions = [],
-  seen = []
+  seen = [],
+  lastModes = []
 const labels = {
   ready: '실시간',
   waiting: '저장 대기',
@@ -17,6 +18,7 @@ let files = [],
   fit = 'width',
   factor = 1,
   current = '',
+  painted = '',
   stopped = false,
   failures = 0,
   lastState = ''
@@ -33,8 +35,7 @@ function scale() {
   const obj = $('paper').firstChild
   Object.assign($('paper').style, { width: width + 'px', height: height + 'px' })
   Object.assign(obj.style, { width: '100%', height: '100%' })
-  $('fit').textContent =
-    fit === 'page' ? '한 쪽' : factor === 1 ? '폭 맞춤' : Math.round(factor * 100) + '%'
+  $('fit').textContent = fit === 'page' ? '한 쪽' : factor === 1 ? '폭 맞춤' : Math.round(factor * 100) + '%'
   $('minus').disabled = fit === 'page' || factor <= 0.5
   $('plus').disabled = factor >= 3
 }
@@ -58,6 +59,15 @@ function display(reset = false) {
     document.title = f.name + ' · 미리보기'
   }
   $('stamp').textContent = f.kind.toUpperCase() + (time ? '  ·  ' + time + ' 반영' : '')
+  const mode =
+    f.mode === 'direct'
+      ? f.kind === 'xlsx'
+        ? '셀 미리보기'
+        : '빠른 보기'
+      : f.mode === 'print'
+        ? '인쇄 배치'
+        : ''
+  if (mode) $('stamp').textContent += ' · ' + mode
   $('status').textContent = labels[f.state]
   $('status').dataset.state = f.state
   $('prev').disabled = i === 0
@@ -66,15 +76,17 @@ function display(reset = false) {
   $('total').textContent = n || '–'
   $('page').disabled = !n
   const old = n && ['error', 'waiting'].includes(f.state)
-  $('message').hidden = !old
+  const warning = f.state === 'ready' && f.message
+  $('message').hidden = !old && !warning
+  if (warning) $('message').textContent = f.message
   if (old)
     $('message').textContent = '최근 정상본을 표시 중입니다. ' + (f.message || '다음 저장을 기다립니다.')
-  $('pick').disabled = !n || f.state !== 'ready'
+  $('pick').disabled = !n || painted !== current || f.state !== 'ready'
   $('paper').hidden = !n
   $('empty').hidden = !!n
   if (!n) {
     clearPick()
-    current = ''
+    current = painted = ''
     $('paper').replaceChildren()
     $('empty').textContent =
       f.state === 'error'
@@ -99,8 +111,17 @@ function display(reset = false) {
         $('message').hidden = false
       }
     }
-    $('paper').replaceChildren(el)
+    // Keep the last good frame visible until its replacement is decoded.
+    el.onload = () => {
+      if (current !== key || stopped) return
+      painted = key
+      $('pick').disabled = selected().state !== 'ready'
+      $('paper').replaceChildren(el)
+      scale()
+    }
     current = key
+    $('pick').disabled = true
+    if (!$('paper').firstChild) $('paper').append(el)
     if (bridge)
       bridge('page/' + key)
         .then(({ mime, data }) => {
@@ -311,7 +332,9 @@ async function poll() {
     files.forEach((f, i) => {
       if (!f.pages.length || f.revision === seen[i]) return
       if (!seen[i]) positions[i] = i === 0 ? data.initial - 1 : 0
-      if ((seen[i] || (!first && f.newFile)) && $('follow').checked && f.revision > latest) {
+      const settled = f.mode === 'print' && lastModes[i] === 'direct'
+      lastModes[i] = f.mode
+      if (!settled && (seen[i] || (!first && f.newFile)) && $('follow').checked && f.revision > latest) {
         latest = f.revision
         focus = i
         if (f.changed.length > 0 && f.changed.length < f.pages.length) positions[i] = f.changed.at(-1) - 1
@@ -329,7 +352,7 @@ async function poll() {
       $('message').textContent = '연결이 끊겼습니다. 미리보기를 다시 열어 주세요.'
     }
   } finally {
-    if (!stopped) setTimeout(poll, failures > 2 ? 6000 : document.hidden ? 5000 : bridge ? 2000 : 750)
+    if (!stopped) setTimeout(poll, failures > 2 ? 6000 : document.hidden ? 5000 : bridge ? 2000 : 250)
   }
 }
 poll()
