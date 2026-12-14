@@ -88,6 +88,8 @@ def write(a, target):
                 part, el, nodes, _ = d.targets[ident]
                 if not entry["font"]:
                     raise ValueError("서식 속성을 지정하세요.")
+                if "family" in entry["font"] and d.ext != ".hwpx":
+                    raise ValueError("글꼴 이름 지정은 HWPX에서만 지원합니다.")
                 style.apply_font(d, el, nodes, entry["font"], cache)
                 d.dirty.add(part)
             result = {"edited": len(a["styles"])}

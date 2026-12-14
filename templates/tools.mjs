@@ -4,6 +4,7 @@ export function tableTools({ path, output, page, data, cell }) {
   const size = z.number().int().min(1).max(200000)
   const source = { ...output, path, source_sha256: z.string().optional() }
   const font = z.strictObject({
+    family: z.string().trim().min(1).max(128).regex(/^[^\u0000-\u001f\u007f]+$/).optional(),
     color: z
       .string()
       .regex(/^#?[0-9a-fA-F]{6}$/)
@@ -31,7 +32,7 @@ export function tableTools({ path, output, page, data, cell }) {
       }),
     ],
     format_targets: [
-      'Change the font of selected paragraphs or cells (DOCX, PPTX, XLSX, HWPX) without changing text. Use ids from inspect_document.',
+      'Change the font of selected paragraphs or cells (DOCX, PPTX, XLSX, HWPX) without changing text. Use ids from inspect_document. For HWPX only, font.family sets the typeface across script groups without embedding it.',
       z.strictObject({
         ...source,
         styles: z

@@ -53,14 +53,29 @@ test('self-contained template filling, typography and HWP roundtrip', async (t) 
     assert.equal((await run('validate_document', { path: output })).unfilled_count, 0)
     assert.equal((await run('extract_tables', { path: output })).tables[0].rows[1][1], '대전 / 대전')
     assert.equal((await run('compare_documents', { path, other: output })).total, 4)
+    const font = { bold: true, size: 13, color: '123456' }
+    if (ext === 'hwpx') font.family = '돋움'
+    if (ext === 'docx' || ext === 'hwpx') {
+      await fail('format_targets', {
+        path: output,
+        output: file('invalid-font.' + ext),
+        styles: [{ id: anchor, font: { family: ext === 'docx' ? '돋움' : '  ' } }],
+      })
+    }
     const styled = await run('format_targets', {
       path: output,
       source_sha256: filled.sha256,
       output: file('style.' + ext),
-      styles: [{ id: anchor, font: { bold: true, size: 13, color: '123456' } }],
+      styles: [{ id: anchor, font }],
     })
     assert.equal((await run('compare_documents', { path: output, other: styled.path })).total, 0)
     assert.equal((await run('validate_document', { path: styled.path })).unfilled_count, 0)
+    if (ext === 'hwpx') {
+      const readFont = async (phrase) =>
+        (await run('inspect_hwpx_style', { path: styled.path, phrase })).character.font
+      assert.equal(await readFont('랙'), '돋움')
+      assert.notEqual(await readFont('장비'), '돋움')
+    }
     assert((await run('render_page', { path: styled.path })).width > 200)
   }
   const old = await run('convert_hangul', { path: file('style.hwpx'), output: file('legacy.hwp') })

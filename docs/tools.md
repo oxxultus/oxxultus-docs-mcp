@@ -42,7 +42,7 @@
 
 1. `inspect_document`로 ID·본문·해시를 조회한다. `parse_form`으로 자리표시자와 레이블 후보를 확인한다.
 2. `fill_template`에 `fields`·`labels`·`table`을 전달한다. 단순 표는 `expand_table` 또는 `table.grow`로 확장한다. [형식별 제한과 예제](tables.md)를 참고한다.
-3. `edit_document`로 정확한 ID를 지정한다. `before`로 종전 값을 확인하고 `find`로 해당 문단 안에서 한 번만 등장하는 문구를 선택할 수 있다. `format_targets`는 글자 크기·굵기·색상만 바꾼다.
+3. `edit_document`로 정확한 ID를 지정한다. `before`로 종전 값을 확인하고 `find`로 해당 문단 안에서 한 번만 등장하는 문구를 선택할 수 있다. `format_targets`는 글자 크기·굵기·색상을 바꾸고 HWPX에서 [글꼴 이름](hangul.md#서식-재사용과-점검)도 지정한다.
 
 ```json
 {
