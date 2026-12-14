@@ -96,8 +96,54 @@ window.documentEditor = function ($) {
       }
     }
   }
+  let waiting = false,
+    lastDraft
+  function renderWaiting() {
+    if (!waiting) return false
+    if (streaming?.saved === file && lastDraft?.file === file) {
+      $('status').textContent = '변환 중'
+      $('stamp').textContent = '저장 완료 · 페이지 준비 중'
+      return true
+    }
+    const d = streaming?.file === file ? streaming : null
+    const root = $('empty')
+    $('status').textContent = d ? '작성 중' : '작성 준비'
+    $('stamp').textContent = d?.id || '저장 전 초안'
+    if (root.firstElementChild && lastDraft === d) return true
+    lastDraft = d
+    const page = document.createElement('article')
+    page.className = 'draft-page'
+    page.setAttribute('aria-label', '저장 전 초안')
+    let table
+    for (const line of (d?.text || '').split(/\r?\n/)) {
+      if (line.includes('\t')) {
+        if (!table) {
+          table = document.createElement('table')
+          page.append(table)
+        }
+        const tag = table.rows.length ? 'td' : 'th'
+        const row = table.insertRow()
+        for (const value of line.split('\t')) {
+          const cell = document.createElement(tag)
+          cell.textContent = value
+          row.append(cell)
+        }
+      } else {
+        table = null
+        if (!line) continue
+        const p = document.createElement(
+          line.startsWith('# ') ? 'h1' : line.startsWith('## ') ? 'h2' : 'p',
+        )
+        p.textContent = line.replace(/^#{1,2} /, '')
+        page.append(p)
+      }
+    }
+    root.replaceChildren(page)
+    if ($('follow').checked) root.parentElement.scrollTop = root.parentElement.scrollHeight
+    return true
+  }
   function renderDraft() {
-    const visible = streaming?.file === file
+    const visible = !renderWaiting() && streaming?.file === file
     $('draft').hidden = !visible
     $('draftLocation').textContent = visible ? streaming.id : ''
     const body = $('draftValue')
@@ -106,7 +152,13 @@ window.documentEditor = function ($) {
     controls()
   }
   function sync(index, f) {
-    if (!stream && f.edit_sha) {
+    const converting = lastDraft?.file === index && ['waiting', 'working'].includes(f.state)
+    waiting = !f.pages.length && ((f.can_draft && f.state === 'waiting') || converting)
+    if (lastDraft && (!waiting || lastDraft.file !== index)) {
+      lastDraft = null
+      $('empty').replaceChildren()
+    }
+    if (!stream && (f.edit_sha || waiting)) {
       stream = new EventSource('events')
       stream.onmessage = (e) => {
         streaming = JSON.parse(e.data)
@@ -215,6 +267,7 @@ window.documentEditor = function ($) {
   })
   return {
     sync,
+    renderWaiting,
     busy,
     close() {
       stream?.close()

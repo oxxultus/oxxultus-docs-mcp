@@ -21,7 +21,7 @@ export function previewTools(t3) {
       title: 'Oxxultus 문서 미리보기',
       description:
         (t3
-          ? 'In T3 start before the first write unless the user opts out. Save one section, slide or sheet at a time to the same working copy. '
+          ? 'In T3 open immediately unless opted out. For new DOCX/PPTX/XLSX/HWPX use editable=true, then stream_document_text phase=draft before composing and append as you write. '
           : 'Start a requested preview before the first write. ') +
         'Follow saved DOCX, XLSX, PPTX, HWPX, HWP or PDF working files. For T3 call preview_status first, use surface=t3 and pass target privately to preview_open. For MCP Apps (ChatGPT Desktop or Claude) use surface=app.',
       annotations: readonly,
@@ -39,7 +39,7 @@ export function previewTools(t3) {
           },
           page: { type: 'integer', minimum: 1 },
           surface: { type: 'string', enum: ['app', 't3'] },
-          editable: {type:'boolean',description:'Allow T3 sidebar editing and drafting only for files created by this MCP session. Existing originals stay read-only.'},
+          editable: {type:'boolean',description:'Allow pre-save drafts for new outputs and sidebar editing of this MCP session’s own copies. Existing originals stay read-only.'},
         },
       },
       ...(!t3 && {

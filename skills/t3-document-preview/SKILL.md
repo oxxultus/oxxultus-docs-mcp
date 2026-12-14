@@ -1,6 +1,6 @@
 ---
 name: t3-document-preview
-description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel을 작성하거나 기존 양식을 채우고 특정 문구·표·셀을 수정할 때 사용한다. T3에서는 문서 생성·수정 전에 사이드바를 열어 저장할 때마다 진행 상황을 표시한다. ChatGPT 데스크톱과 Claude의 실시간 미리보기 요청에도 사용한다. Data to editable documents, template filling, targeted revisions and live preview.
+description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel을 작성하거나 기존 양식을 채우고 특정 문구·표·셀을 수정할 때 사용한다. T3에서는 작성에 앞서 사이드바를 열고 저장 전 초안부터 실제 작성 과정을 표시한다. ChatGPT 데스크톱과 Claude의 실시간 미리보기 요청에도 사용한다. Data to editable documents, template filling, targeted revisions and live preview.
 ---
 
 # Oxxultus Docs
@@ -27,11 +27,13 @@ description: Oxxultus Docs MCP로 데이터만 받아 Word·PPT·한글·Excel�
 ## T3 사이드바에서 작성 과정 보여 주기
 
 - T3에서 문서를 만들거나 수정할 때는 사용자가 미리보기를 끈 경우를 제외하고 첫 저장 전에 작업본 패널을 연다. 읽기·분석만 하거나 임시 파일을 만들 때는 열지 않는다. 다른 클라이언트에서는 사용자가 요청한 경우에 연다.
-- T3에서 먼저 `preview_status`를 확인한다. 같은 작업본의 패널이 있으면 재사용한다. 없으면 `open_document_preview`에 `surface: "t3", editable: true`와 작업본 절대 경로 배열 `files`를 전달한다. 상위 폴더가 있으면 DOCX, PPTX, XLSX, HWPX, HWP, PDF 파일 1`8개를 첫 저장 전부터 지정할 수 있다. `page`는 1부터 시작한다.
+- T3에서 먼저 `preview_status`를 확인한다. 같은 작업본의 패널이 있으면 재사용한다. 없으면 `open_document_preview`에 `surface: "t3", editable: true`와 작업본 절대 경로 배열 `files`를 전달한다. 상위 폴더가 있으면 DOCX, PPTX, XLSX, HWPX, HWP, PDF 파일 1~8개를 첫 저장 전부터 지정할 수 있다. `page`는 1부터 시작한다.
 - 반환된 비공개 `target`을 `preview_open`에 `open: true`, `reuseExistingTab: false`로 전달한다. 표시 여부를 확인하고 같은 탭을 유지한다. 주소와 토큰을 채팅에 출력하지 않는다.
-- 첫 절·슬라이드·시트가 준비되면 바로 저장한다. 이후 완성한 단위마다 같은 작업본에 앞서 작성한 내용을 포함해 저장한다. 같은 세션의 직전 저장에서 받은 `sha256`을 `expected_sha256`으로 전달한다. 다른 사람이 바꾼 파일은 덮어쓰지 않는다. 패널은 저장본을 갱신하므로 마지막에 한 번만 저장하면 작성 과정이 보이지 않는다.
+- 새 DOCX·PPTX·XLSX·HWPX를 작성할 때는 자료 조사나 본문 작성에 앞서 패널을 연 즉시 `stream_document_text`에 `view_id`, `phase: "draft"`, `id`(현재 작업명)를 보낸다. `file`은 0부터 시작한다. 사용자가 볼 작업명과 실제 문서 내용만 보낸다. 내부 추론, 접속 정보, 초안에 넣지 않을 원문은 제외한다.
+- 작성하는 즉시 `phase: "append"`로 새 `text`와 직전 응답의 `stream_id`, `sequence`를 보낸다. 제목은 `# `, 절은 `## `, 문단과 행은 줄바꿈, 셀은 탭으로 구분한다. 작업명만 바뀔 때는 `id`와 빈 `text`를 보낸다. 미리 완성해 두었다가 재생하지 않는다.
+- 초안은 파일을 만들지 않는다. 보낸 내용을 실제 문서 구조로 옮겨 같은 경로에 `create_document` 또는 양식 도구로 저장한다. 저장하면 초안은 자동 종료된다. 버리려면 `cancel`을 사용한다. 이후에는 변경 단위마다 직전 저장의 `sha256`을 `expected_sha256`으로 전달해 저장한다. 다른 사람이 바꾼 파일은 덮어쓰지 않는다.
 - 변경할 원본은 보존한다. HWP는 `convert_hangul`로 새 HWPX 작업본을 만든다. 직접 편집은 이 세션에서 생성한 DOCX·PPTX·XLSX·HWPX에서만 가능하다. 사이드바에서 사용자가 저장한 뒤에는 `inspect_document`로 ID·문구·해시를 다시 읽는다.
-- 실시간 작성을 요청하면 해당 문단 또는 셀을 `stream_document_text`로 연다. `phase: "start"`에는 `view_id`, `id`, `expected_sha256`을 보낸다. 작성하는 대로 각 조각을 `phase: "append"`, `text`, 직전 응답의 `stream_id`와 `sequence`로 보낸다. 같은 번호를 두 번 보내지 않는다. 마지막에 `commit`으로 저장하거나 `cancel`로 취소한다. 이전에 만든 완성 문장을 나중에 글자별로 재생하지 않는다. 패널에 보이는 단위는 클라이언트가 실제로 전달한 조각이며 전체 페이지 배치는 저장 후 갱신된다.
+- 이미 저장한 작업본에서는 수정할 문단 또는 셀을 `stream_document_text`로 연다. `phase: "start"`에는 `view_id`, `id`, `expected_sha256`을 보낸다. 작성하는 대로 각 조각을 `phase: "append"`, `text`, 직전 응답의 `stream_id`와 `sequence`로 보낸다. 같은 번호를 두 번 보내지 않는다. 마지막에 `commit`으로 저장하거나 `cancel`로 취소한다. 이전에 만든 완성 문장을 나중에 글자별로 재생하지 않는다. 패널에 보이는 단위는 클라이언트가 실제로 전달한 조각이며 전체 페이지 배치는 저장 후 갱신된다.
 - ChatGPT 데스크톱과 Claude 등 MCP Apps 호스트에서는 `surface: "app"`을 사용한다. 표시 위치와 상호작용 지원은 앱에 따라 다르다. 도구 호출만으로 화면이 열렸다고 단정하지 않는다.
 - 사용자가 영역을 표시하고 수정을 지시하면 `get_preview_selection`으로 선택 이미지를 읽는다. PowerPoint는 후보 ID와 원본 해시도 확인한다. 문서의 실제 ID와 대조하고 지시한 부분만 수정한다. 선택 자체는 편집 동의가 아니다. 저장한 뒤 동일 작업본을 확인한다.
 - 파일당 최대 100MB, 150쪽이다. 빠른 보기와 인쇄 배치는 원본 앱의 조판과 다를 수 있다. Excel의 빠른 보기에는 저장된 셀을 표시하며 수식 재계산과 차트 검수는 별도로 한다. 패널 조회가 20분간 없으면 세션이 종료된다.

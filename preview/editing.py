@@ -26,14 +26,21 @@ class Editor:
         self.paths = paths
         self.secret = secret
         self.owned = {}
+        self.new_files = {
+            i
+            for i, p in enumerate(paths)
+            if not p.exists() and p.suffix.lower() in FORMATS
+        }
         self.lock = threading.RLock()
         self.events = threading.Condition()
         self.draft = None
         self.serial = 0
+        self.saved = None
 
-    def publish(self, draft):
+    def publish(self, draft, saved=None):
         with self.events:
             self.draft = draft
+            self.saved = saved
             self.serial += 1
             self.events.notify_all()
 
@@ -63,6 +70,8 @@ class Editor:
                         snapshot = (
                             {k: d[k] for k in ("file", "id", "text")} if d else None
                         )
+                        if self.saved is not None:
+                            snapshot = {"saved": self.saved}
                         packet = (
                             "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
                         ).encode()
@@ -150,10 +159,30 @@ class Editor:
                     and self.draft["file"] == index
                     and self.draft["sha"] != data["sha"]
                 ):
-                    self.publish(None)
+                    self.publish(
+                        None, saved=index if self.draft["sha"] is None else None
+                    )
                 return {"ok": True}
             draft = self.draft
-            if phase == "start":
+            if phase == "draft":
+                if (
+                    draft
+                    or index not in self.new_files
+                    or index in self.owned
+                    or path.exists()
+                ):
+                    raise ValueError(
+                        "처음 여는 새 문서에서만 초안을 시작할 수 있습니다."
+                    )
+                draft = dict(
+                    file=index,
+                    id=text(data.get("id", "새 문서 작성")),
+                    sha=None,
+                    text=text(data.get("text", "")),
+                    stream_id=secrets.token_hex(12),
+                    sequence=0,
+                )
+            elif phase == "start":
                 if draft:
                     raise ValueError("다른 작성 작업을 먼저 완료하거나 취소하세요.")
                 sha = data["expected_sha256"]
@@ -193,14 +222,20 @@ class Editor:
                 )
             elif phase == "append":
                 delta = text(data["text"])
-                if not delta:
+                if draft["sha"] is None:
+                    if path.exists() or index in self.owned:
+                        raise ValueError(
+                            "파일이 생성되었습니다. 작업본을 다시 확인하세요."
+                        )
+                    draft = dict(draft, id=text(data.get("id", draft["id"])))
+                if not delta and (draft["sha"] is not None or "id" not in data):
                     raise ValueError("추가할 텍스트가 없습니다.")
                 draft = dict(
                     draft,
                     text=text(draft["text"] + delta),
                     sequence=draft["sequence"] + 1,
                 )
-            elif phase == "commit" and draft["sequence"]:
+            elif phase == "commit" and draft["sha"] and draft["sequence"]:
                 result = self.save(
                     index, draft["sha"], draft["id"], draft["before"], draft["text"]
                 )

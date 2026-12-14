@@ -90,6 +90,7 @@ function display(reset = false) {
     clearPick()
     current = painted = ''
     $('paper').replaceChildren()
+    if (editor?.renderWaiting()) return
     $('empty').textContent =
       f.state === 'error'
         ? f.message

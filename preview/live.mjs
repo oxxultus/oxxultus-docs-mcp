@@ -17,7 +17,7 @@ const digest = z.string().regex(/^[\da-f]{64}$/)
 const step = z.strictObject({
   view_id: z.string().regex(/^[\da-f]{16}$/),
   file: z.number().int().min(0).max(7).default(0),
-  phase: z.enum(['start', 'append', 'commit', 'cancel']),
+  phase: z.enum(['draft', 'start', 'append', 'commit', 'cancel']),
   id: z.string().min(1).max(2048).optional(),
   expected_sha256: digest.optional(),
   stream_id: z
@@ -30,7 +30,7 @@ const step = z.strictObject({
 export const streamTool = {
   name: 'stream_document_text',
   description:
-    'Stream replacement text into a T3 working copy. Start with view_id, target id from inspect_document and expected_sha256. Append incoming text chunks in order using returned stream_id and sequence. Commit once to save or cancel to discard. file is zero-based. Never replay completed text as simulated generation.',
+    'For a new T3 output, call draft immediately with a stage label in id and optional first text. Send append with each new chunk and optional updated stage, using returned stream_id and sequence. Use # title, ## heading, tab-separated table rows and newline-separated paragraphs. This is an in-memory preview only. Save the same content via create_document or another writer, or cancel. For existing working copies, stream replacement text. Start with view_id, target id from inspect_document and expected_sha256. Append incoming text chunks in order using returned stream_id and sequence. Commit once to save or cancel to discard. file is zero-based. Never replay completed text as simulated generation.',
   inputSchema: z.toJSONSchema(step, { target: 'draft-7', io: 'input' }),
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 }
@@ -102,7 +102,8 @@ export async function streamText(args) {
   const data = step.parse(args)
   const v = views.get(data.view_id)
   const path = v?.paths[data.file]
-  if (!path || !extension.test(path) || !working.has(path))
+  const requiresFile = data.phase === 'start' || data.phase === 'commit'
+  if (!path || !extension.test(path) || (requiresFile && !working.has(path)))
     throw Error('이 세션이 만든 편집 가능한 작업본을 먼저 여세요.')
   const result = await writer(v, data)
   v.seen = Date.now()

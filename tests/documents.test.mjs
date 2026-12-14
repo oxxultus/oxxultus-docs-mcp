@@ -114,6 +114,21 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
   try {
     assert.equal((await fetch('http://127.0.0.1:' + target.port + '/state')).status, 404)
     assert.equal((await state()).files[0].state, 'waiting')
+    const pre = { view_id, file: 2, phase: 'draft', id: '목록 확인' }
+    assert((await state()).files[2].can_draft)
+    const initial = await run('stream_document_text', pre)
+    const chunk = { ...pre, ...initial, phase: 'append', id: '제목 작성', text: '# 서버' }
+    const cursor = await run('stream_document_text', chunk)
+    const rejected = async (args) =>
+      assert((await c.callTool({ name: 'stream_document_text', arguments: args })).isError)
+    await rejected(chunk)
+    await rejected({ ...pre, ...cursor, phase: 'commit' })
+    const continued = await run('stream_document_text', { ...chunk, ...cursor, text: '실 장비 현황' })
+    const events = (await fetch(base + 'events')).body.getReader()
+    const snapshot = new TextDecoder().decode((await events.read()).value)
+    await events.cancel()
+    assert.deepEqual(JSON.parse(snapshot.slice(6)), { file: 2, id: '제목 작성', text: '# ' + title })
+    await assert.rejects(readFile(files[2]), { code: 'ENOENT' })
     const rows = await Promise.all(
       files.map((output) =>
         run('create_document', {
@@ -126,6 +141,9 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
         }),
       ),
     )
+    await rejected(pre)
+    await rejected({ ...chunk, ...continued })
+    assert.equal((await state()).files[2].can_draft, false)
     let info = await until(state, (d) => d.files.every((f) => ['ready', 'error'].includes(f.state)))
     assert.deepEqual(
       info.files.map((f) => f.state),

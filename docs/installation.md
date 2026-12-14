@@ -39,7 +39,7 @@
 
 연결 검사는 새 세션에서 `tools/list`와 `document_workflow` 프롬프트를 확인한다. 명령을 터미널에서 직접 실행하면 JSON-RPC 입력을 기다린다. 이 프로그램은 웹 UI를 띄우는 설치 마법사를 제공하지 않는다.
 
-- T3에서 문서 작성과 수정 시 사용자가 미리보기를 끄지 않았다면 첫 저장 전에 `preview_status` 확인 후 `open_document_preview`에 `surface: "t3"`와 `editable: true`를 전달한다. 이전 버전을 쓰고 있으면 위젯과 에이전트 스킬까지 함께 갱신한다. 반환된 비공개 `target`을 `preview_open`으로 연다. MCP는 화면을 직접 열 수 없으므로 T3 에이전트에 미리보기 도구와 [문서 스킬](../skills/t3-document-preview/SKILL.md)이 필요하다. 버전을 올린 뒤 에이전트 연결을 새로 시작한다.
+- T3에서 문서 작성과 수정 시 사용자가 미리보기를 끄지 않았다면 첫 저장 전에 `preview_status` 확인 후 `open_document_preview`에 `surface: "t3"`와 `editable: true`를 전달한다. 이전 버전을 쓰고 있으면 위젯과 에이전트 스킬까지 함께 갱신한다. 반환된 비공개 `target`을 `preview_open`으로 연다. 2.2.1 이상에서는 `stream_document_text`의 `phase`에 `draft`가 포함되는지 확인하고 [저장 전 초안](tools.md#저장-전-초안)을 시작한다. MCP는 화면을 직접 열 수 없으므로 T3 에이전트에 미리보기 도구와 [문서 스킬](../skills/t3-document-preview/SKILL.md)이 필요하다. 버전을 올린 뒤 에이전트 연결을 새로 시작한다.
 - MCP Apps 호스트는 `surface`를 `app`으로 지정한다. 위젯 없이도 문서 도구를 이용할 수 있다. ChatGPT·Claude의 모든 버전에서 로컬 stdio 연결이나 동일한 사이드바가 지원된다는 보장은 없다. 원격 URL만 받는 클라이언트에는 이 로컬 구성을 바로 사용할 수 없다.
 - 내장 스킬은 `docs://oxxultus/skills/t3-document-preview/SKILL.md`에서 읽거나 `document_workflow` 프롬프트로 불러온다.
 

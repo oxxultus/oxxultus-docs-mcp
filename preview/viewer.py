@@ -320,6 +320,9 @@ class Handler(BaseHTTPRequestHandler):
                             for k, v in d.items()
                             if k not in ("stamp", "source_sha", "pages")
                         },
+                        can_draft=bool(
+                            editor and i in editor.new_files and i not in editor.owned
+                        ),
                         edit_sha=editor.owned.get(i)
                         if editor
                         and d["state"] == "ready"

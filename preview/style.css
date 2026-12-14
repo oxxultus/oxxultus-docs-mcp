@@ -522,3 +522,57 @@ header {
     flex: 1 1 120px;
   }
 }
+#empty:has(.draft-page) {
+  max-width: 760px;
+  padding: 12px;
+  text-align: left;
+  color: #1d2b35;
+}
+.draft-page {
+  background: white;
+  padding: clamp(20px, 6vw, 64px);
+  line-height: 1.65;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  min-height: 68vh;
+  box-shadow: 0 1px 5px #0002;
+}
+.draft-page h1 {
+  font-size: 1.55em;
+  margin: 0 0 1em;
+  line-height: 1.3;
+}
+.draft-page h2 {
+  font-size: 1.15em;
+  margin: 1.5em 0 0.5em;
+  color: #1f4f70;
+}
+.draft-page p {
+  margin: 0 0 0.8em;
+}
+.draft-page table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92em;
+}
+.draft-page th,
+.draft-page td {
+  text-align: left;
+  padding: 0.42em 0.6em;
+  border: 1px solid #cfdae0;
+  vertical-align: top;
+}
+.draft-page th:first-child {
+  width: 25%;
+}
+.draft-page th {
+  background: #1f4f70;
+  color: white;
+  font-weight: 600;
+}
+.draft-page::after {
+  content: '';
+  display: inline-block;
+  height: 1.2em;
+  border-left: 2px solid #247579;
+}

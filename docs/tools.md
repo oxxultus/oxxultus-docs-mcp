@@ -121,7 +121,7 @@ ID는 실제 조회 결과를 사용한다. 원본 검사에는 `source_sha256`�
 
 - `compare_documents`로 같은 형식의 본문 차이를 보고 `validate_document`로 패키지와 미입력 항목을 확인한다. `render_page`로 전체 페이지나 지정 영역을 보고 `ocr_page`로 이미지의 글자를 읽는다.
 - `open_document_preview`는 저장 예정 파일을 포함해 1~8개의 경로를 받는다. 파일당 100MB·150쪽까지 표시하며 20분간 패널 조회가 없으면 종료된다. 입력 도중의 키 동작은 전송하지 않는다.
-- T3는 `preview_status` 확인 → 작업본에 대해 `open_document_preview` 호출(`surface: "t3", editable: true`) → 비공개 `target`을 `preview_open`으로 열기 순서다. 첫 절부터 같은 작업본을 갱신한다. 이전 절을 포함해 다시 생성할 때는 최신 `expected_sha256`을 전달한다. 기존 패널이 있으면 재사용한다.
+- T3는 `preview_status` 확인 → 작업본에 대해 `open_document_preview` 호출(`surface: "t3", editable: true`) → 비공개 `target`을 `preview_open`으로 열기 순서다. 새 작업본은 먼저 초안 전송을 시작한다. 이전 절을 포함해 다시 생성할 때는 최신 `expected_sha256`을 전달한다. 기존 패널이 있으면 재사용한다.
 - DOCX·PPTX는 빠른 보기, XLSX는 시트의 저장된 값을 28행·9열 이내로 나누어 표시한다. 빠른 보기에서 줄바꿈·병합·색상·글꼴·차트는 다를 수 있다. 인쇄 배치는 별도 렌더러 설치 시 적용하며 쪽 구성이 달라질 수 있다.
 - `get_preview_selection`은 선택 영역의 이미지·쪽·좌표를 반환한다. PPT는 도형·표 셀 후보와 원본 해시를 함께 확인한다. 파일이 바뀌면 다시 선택한다. 선택만으로 수정이나 서명에 동의한 것으로 판단하지 않는다.
 - `preview_data`는 MCP Apps 위젯이 세션 상태와 페이지를 읽고 선택·종료하는 내부 도구다. 클라이언트에서 직접 호출할 필요가 없다.
@@ -131,6 +131,30 @@ ID는 실제 조회 결과를 사용한다. 원본 검사에는 `source_sha256`�
 작업본 경로로 `open_document_preview`를 먼저 호출한다. 같은 MCP 세션의 `create_document`, `convert_hangul` 또는 `edit_document`가 그 경로에 새 파일을 저장하면 편집 권한이 생긴다. 원본이나 다른 세션의 기존 파일은 읽기 전용이다. 경로를 안다고 해서 편집 권한이 생기지 않는다.
 
 **직접 편집**에서 문구 또는 위치 ID로 문단·셀을 찾아 선택한다. 입력한 내용은 **저장** 또는 Ctrl/⌘ + Enter로 반영한다. **되돌리기**는 저장 전 입력만 취소한다. 다른 편집으로 버전이 달라지면 덮어쓰지 않는다. 작업본을 다시 읽어 수정할 부분을 확인한다. Excel 수식 셀과 HWP·PDF 원본은 직접 수정하지 않는다. 한글 원본은 HWPX로 변환하여 편집하고 HWP가 필요하면 새 파일로 변환한다.
+
+### 저장 전 초안
+
+2.2.1부터 T3에서 새 DOCX·PPTX·XLSX·HWPX의 출력 경로를 열면 `stream_document_text`로 작업명과 초안을 먼저 표시할 수 있다. `editable: true`가 필요하다. 원본, HWP, PDF, MCP Apps에는 이 모드를 제공하지 않는다. 제목은 `# `, 절 제목은 `## `, 문단과 행은 줄바꿈, 표의 셀은 탭으로 구분한다. 사용자에게 공개할 작업명과 실제 문서 내용만 전송한다.
+
+아래 예제에서 `call`은 도구의 구조화된 결과를 반환한다. `parts`는 클라이언트가 작성 중인 문구를 순서대로 제공하는 비동기 이터레이터다. `output`은 패널을 열 때 지정한 새 경로다.
+
+```js
+const send = args => call('stream_document_text', { view_id, file: 0, ...args })
+let draft = await send({ phase: 'draft', id: '장비 목록 확인' })
+const title = '장비 검토 보고서'
+draft = await send({ ...draft, phase: 'append', id: '제목 작성', text: '# ' + title + '\n' })
+let body = ''
+for await (const text of parts) {
+  if (!text) continue
+  draft = await send({ ...draft, phase: 'append', id: '본문 작성', text })
+  body += text
+}
+await call('create_document', { output, title, sections: [{ paragraphs: body.split('\n') }] })
+```
+
+`draft`와 `append`는 파일을 쓰지 않는다. 작업명만 바꿀 때는 `id`와 빈 `text`를 보낸다. 문서 생성 또는 양식 작성 도구에 같은 내용을 구조화해 전달하면 첫 저장 후 동일 탭에서 실제 페이지로 전환한다. 저장 전 초안에는 `commit`을 쓸 수 없다. 버리려면 직전 응답과 함께 `phase: "cancel"`을 보낸다. 한 패널에 초안 한 개, 최대 32,767자이며 5분간 입력이 없으면 사라진다. 클라이언트가 문구를 전송하지 않으면 출력이 표시되지 않는다.
+
+### 저장한 작업본 수정
 
 `stream_document_text`는 DOCX·PPTX·XLSX·HWPX의 한 문단이나 셀을 교체한다. T3에서 `editable: true`로 연 작업본의 `view_id`와 `inspect_document`에서 반환된 ID, SHA-256을 사용한다. `file`은 0부터 시작하고 기본값은 0이다. 주소와 비공개 키는 모델에 전달하지 않는다.
 
