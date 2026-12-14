@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { windows, root } from '../platform.mjs'
 const command = join(root, 'runtime', 'bin', windows ? 'node.exe' : 'node')
 const entry = join(root, 'server.mjs')
-const name = 'oxxultus-docs-standalone'
+const name = 'oxxultus-docs'
 const folder = join(root, 'connection-examples')
 mkdirSync(folder, { recursive: true })
 const destination = mkdtempSync(join(folder, 'local-'))

@@ -2,7 +2,14 @@
 
 [첫 화면](../README.md) · [모듈 구조](architecture.md)
 
-## 준비
+## 휴대용 패키지
+
+1. Mac Apple Silicon 또는 Windows x64에 맞는 ZIP 하나를 최종 설치 폴더에 푼다. `runtime`, `node_modules`, `widget.html`이 함께 있어야 한다.
+2. Mac은 `check.command`, Windows는 `check.cmd`로 내장 실행 환경과 문서 작업을 검사한다. 로컬 stdio 클라이언트가 필요하다.
+3. Mac은 `configure.command`, Windows는 `configure.cmd`를 실행한다. 출력된 폴더의 설정 중 사용하는 클라이언트에 맞는 항목만 등록한다. 설치 위치가 바뀌면 설정을 다시 생성한다.
+4. 기존 `oxxultus-docs` 등록을 교체하고 별도로 등록한 이전 문서 MCP는 사용하지 않는다. 이 도구는 다른 클라이언트 설정을 직접 변경하지 않는다. 새 세션에서 도구 75개와 `document_workflow`를 확인한다.
+
+## 소스 설치 준비
 
 | 환경 | 요구 사항 |
 |---|---|
@@ -38,7 +45,7 @@
 
 ## 검증과 문제 해결
 
-- 소스 설치는 `npm run build`와 `npm test`를 실행한다. Windows 휴대용 패키지는 전체 폴더를 푼 뒤 `check.cmd`를 실행한다. 설정 파일을 만들기 전에 기존 서버와 다른 이름으로 시험할 수 있다.
+- 소스 설치는 `npm run build`와 `npm test`를 실행한다. 휴대용 패키지는 위의 운영체제별 검사 명령을 사용한다.
 - `Office 미리보기용 라이브러리가 없습니다.`가 나오면 올바른 경로로 `--office` 설치를 다시 실행한다. 글꼴 대체로 줄바꿈이 달라질 수 있다.
 - 쓰기가 거부되면 새 폴더와 파일명을 확인한다. 기존 파일은 같은 세션의 최신 작업본만 갱신할 수 있다. Windows에서는 다른 앱이 잠근 파일을 닫거나 새 사본으로 저장한다.
-- Mac과 Windows x64용 실행 파일은 서로 호환되지 않는다. Windows용 통합 검사는 macOS의 Wine 환경에서 수행했다. 실제 Windows 및 각 데스크톱 앱에서의 설치·화면 검수는 별도로 필요하다.
+- Mac과 Windows x64용 실행 파일은 서로 호환되지 않는다. 2.1.0 Windows용 통합 검사는 macOS의 Wine 환경에서 수행했다. 실제 Windows 및 각 데스크톱 앱에서의 설치·화면 검수는 별도로 필요하다.

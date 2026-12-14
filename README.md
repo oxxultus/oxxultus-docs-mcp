@@ -31,6 +31,19 @@ AI 클라이언트가 요청을 해석하고 본문을 작성합니다. 이 서�
 
 ## 시작하기
 
+**휴대용 ZIP을 받았다면** 운영체제에 맞는 파일 하나를 풀고 아래 순서로 실행하세요. Node.js, Python, 문서 처리 라이브러리와 인쇄 엔진이 포함됩니다. 세 MCP를 따로 설치할 필요가 없습니다.
+
+| 패키지 | 실행 검사 | 연결 설정 생성 |
+|---|---|---|
+| macOS Apple Silicon | `check.command` | `configure.command` |
+| Windows x64 | `check.cmd` | `configure.cmd` |
+
+설정 파일에서 `oxxultus-docs` 항목 하나를 사용하세요. 이전 통합판이 등록돼 있으면 같은 항목의 실행 경로를 교체합니다. 독립판은 75개 도구를 제공합니다. [이전 도구별 지원 범위](docs/compatibility.md)도 확인하세요.
+
+### 소스에서 설치하기
+
+GitHub의 소스 압축 파일에는 실행 환경이 포함되지 않습니다.
+
 Python 3.12, Node.js 22 이상과 npm이 필요합니다. macOS는 Swift 컴파일러, Windows에서 Office 인쇄 배치와 PDF 내보내기를 빌드할 때는 Zig가 필요합니다. 아래 예시는 LibreOffice가 설치된 경우입니다. 경로가 다르면 `--office` 값을 바꾸세요.
 
 ```sh
