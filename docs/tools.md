@@ -65,6 +65,8 @@ ID는 실제 조회 결과를 사용한다. 원본 검사에는 `source_sha256`�
 
 ## PowerPoint
 
+`inspect_document`에 `query: "ppt/"`를 주면 발표자 노트와 슬라이드 마스터·레이아웃의 문단 ID를 찾을 수 있다. 각각 `ppt/notesSlides/`, `ppt/slideMasters/`, `ppt/slideLayouts/`로 범위를 좁힌다. 파일 번호는 슬라이드 표시 순서와 다를 수 있다. `edit_document`에 조회한 `id`, 원래 문구 `before`, 수정할 `value`를 함께 넣는다. 마스터나 레이아웃을 수정하면 이를 공유하는 모든 슬라이드에 적용된다.
+
 `inspect_slides`에서 `slide2/shape7`처럼 도형 ID를 얻는다. 글자 넘침과 겹침은 검토 후보이며 배경과 장식의 의도된 겹침도 포함할 수 있다. `edit_slides`의 위치와 크기 단위는 왼쪽 위 기준 mm다.
 
 ```json

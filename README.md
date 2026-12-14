@@ -16,7 +16,7 @@ AI 클라이언트가 요청을 해석하고 본문을 작성합니다. 이 서�
 |---|---|---|
 | Word · DOCX | 새 보고서, 기존 문단·셀 수정, 서식 복사, 문단·이미지 삽입 | [검토 문단 추가](docs/tools.md#word와-excel) |
 | Excel · XLSX | 시트·범위 읽기, 목록 생성, 일반 셀 채우기, 수식·차트 | [데이터로 문서 만들기](docs/tools.md#데이터로-문서-만들기) |
-| PowerPoint · PPTX | 장표 작성·복제·재배열, 도형 이동, 표·차트, 겹침 점검 | [선택한 도형 수정](docs/tools.md#powerpoint) |
+| PowerPoint · PPTX | 장표 작성·복제·재배열, 도형 이동, 표·차트, 발표자 노트와 공통 머리글 수정, 겹침 점검 | [선택한 도형 수정](docs/tools.md#powerpoint) |
 | 한글 · HWPX | 누름틀·이름 셀, 글꼴 지정, 공문 서식, 메모, 인장, 기관별 작성 규칙 | [한글 양식](docs/hangul.md) |
 | PDF | 추출·비교, 쪽 구성, 양식·서명란, CSV 일괄 작성, 원문 대조 | [양식과 서명란](docs/pdf-forms.md) · [인용 검증](docs/tools.md#pdf-원문-대조) |
 | 이미지·스캔 | 지정 영역 렌더링, 한영 OCR, 이미지 삽입 | [검수와 미리보기](docs/tools.md#검수와-미리보기) |

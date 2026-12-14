@@ -4,6 +4,8 @@ import { mkdtemp, rm, readFile, access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { client } from './client.mjs'
+import { execFileSync } from 'node:child_process'
+import { python } from '../platform.mjs'
 
 test('inspect, clone, reorder, align, fit, mask and safely delete presentation objects', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'docs-structure-'))
@@ -34,6 +36,38 @@ test('inspect, clone, reorder, align, fit, mask and safely delete presentation o
   assert.equal(initial.count, 2)
   assert.equal(initial.sha256, r.sha256)
   assert.equal((await run('detect_format', { path })).format, 'pptx')
+  const annotated = file('발표.pptx')
+  execFileSync(python, [
+    '-I',
+    '-B',
+    '-c',
+    `
+import sys
+from pptx import Presentation
+deck = Presentation(sys.argv[1])
+deck.slides[0].notes_slide.notes_text_frame.text = "발표 메모"
+deck.slide_master.shapes[0].text = "공통 제목"
+deck.slide_layouts[0].shapes[0].text = "양식 제목"
+deck.save(sys.argv[2])
+`,
+    path,
+    annotated,
+  ])
+  assert.equal((await run('inspect_document', { path: annotated, query: '발표 메모' })).total, 0)
+  const shared = (await run('inspect_document', { path: annotated, query: 'ppt/', limit: 500 })).items
+  const changes = ['발표 메모', '공통 제목', '양식 제목'].map((before) => ({
+    id: shared.find((item) => item.text === before).id,
+    before,
+    value: '수정 ' + before,
+  }))
+  const update = { path: annotated, output: file('수정.pptx') }
+  await fail('edit_document', { ...update, changes: [{ id: changes[0].id, value: '누락' }] })
+  await fail('edit_document', { ...update, changes: [{ ...changes[1], before: '다른 제목' }] })
+  await run('edit_document', { ...update, changes })
+  for (const { id, value } of changes) {
+    const result = await run('inspect_document', { path: update.output, query: id })
+    assert.equal(result.items[0].text, value)
+  }
   const original = await readFile(path)
   const input = { path, output: file('사본.pptx'), source_sha256: r.sha256 }
   await fail('edit_slides', { ...input, order: [2] })

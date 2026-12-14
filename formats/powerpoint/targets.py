@@ -13,3 +13,14 @@ def parts(package):
         for n in pres.findall(".//{*}sldIdLst/{*}sldId")
     ]
     return [(f"slide{idx}", part) for idx, part in enumerate(paths, 1)]
+
+
+def supporting_parts(package):
+    """Index existing package parts only. Never resolve a caller-supplied path."""
+    import re
+
+    for part in package.z.namelist():
+        if re.fullmatch(
+            r"ppt/(notesSlide|slideLayout|slideMaster)s/\1[0-9]+\.xml", part
+        ):
+            yield part, part

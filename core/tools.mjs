@@ -115,7 +115,7 @@ export function baseTools({ path, output, page, cell, data, range }) {
       true,
     ],
     inspect_document: [
-      'Find addressable text, table cells, paragraphs or shapes by text or id on DOCX, PPTX, XLSX, HWPX. Returns stable ids and revision. Empty cells are included.',
+      'Find addressable text, table cells, paragraphs or shapes by text or id on DOCX, PPTX, XLSX, HWPX. Returns stable ids and revision. Empty cells are included. For PPTX use query ppt/ to list notes, masters and layouts separately. To edit them include before. Shared changes apply across slides.',
       z.strictObject({ path, query: z.string().optional(), ...page }),
       true,
     ],

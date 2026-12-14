@@ -23,7 +23,10 @@ class Package:
 
             index(self)
             return
-        for base, part in adapter(self.ext, "targets").parts(self):
+        self.index_parts(adapter(self.ext, "targets").parts(self))
+
+    def index_parts(self, parts):
+        for base, part in parts:
             root = self.root(part)
             tables = {t: i for i, t in enumerate(root.findall(".//{*}tbl"), 1)}
             counts = {}
@@ -148,6 +151,8 @@ def inspect(a):
     limit = min(max(1, int(a.get("limit", 80))), 500)
     with zipfile.ZipFile(p) as z:
         doc = Package(p, z)
+        if doc.ext == ".pptx" and needle.startswith("ppt/"):
+            doc.index_parts(adapter(doc.ext, "targets").supporting_parts(doc))
         items = [
             dict(id=i, text=v[3])
             for i, v in doc.targets.items()
@@ -169,7 +174,15 @@ def edit(a, target):
         raise ValueError("수정 대상을 지정하세요.")
     with zipfile.ZipFile(p) as z:
         doc = Package(p, z)
+        if doc.ext == ".pptx" and any(c["id"].startswith("ppt/") for c in a["changes"]):
+            doc.index_parts(adapter(doc.ext, "targets").supporting_parts(doc))
         for change in a["changes"]:
+            if (
+                doc.ext == ".pptx"
+                and change["id"].startswith("ppt/")
+                and "before" not in change
+            ):
+                raise ValueError("공유 서식과 발표자 노트는 수정 전 문구를 지정하세요.")
             doc.apply(change)
         doc.save(target)
     return dict(edited=len(a["changes"]), changed_parts=sorted(doc.dirty))
