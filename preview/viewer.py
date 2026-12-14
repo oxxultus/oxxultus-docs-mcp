@@ -1,4 +1,4 @@
-"""Local, per-session, read-only viewer. No file names are accepted over HTTP."""
+"""Local viewer with optional session-owned edits. No file names are accepted over HTTP."""
 
 import base64
 import hashlib
@@ -24,6 +24,7 @@ from core.files import NODE, path_of, verify
 from core.files import ROOT as PROJECT
 from core.rendering import office_pdf, run
 from formats.hangul.conversion import hangul
+from preview.editing import Editor
 
 EXTS = {".docx", ".xlsx", ".hwpx", ".hwp", ".pptx", ".pdf"}
 BASE = "/" + secrets.token_urlsafe(24) + "/"
@@ -175,6 +176,8 @@ def watch():
     refine = [0.0] * len(PATHS)
     attempts = [0] * len(PATHS)
     while time.monotonic() - last_seen < 1200:
+        if editor:
+            editor.expire()
         for i, path in enumerate(PATHS):
             sig = signature(path)
             if seen[i] != sig:
@@ -249,11 +252,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.startswith(BASE):
             return self.send_error(404)
         key = self.path[len(BASE) :]
-        if key in ("", "app.js", "style.css"):
+        if key == "events" and editor:
+            return editor.events_to(self)
+        if key in ("", "app.js", "editor.js", "style.css"):
             name = key or "index.html"
             mime = {
                 "index.html": "text/html; charset=utf-8",
                 "app.js": "text/javascript; charset=utf-8",
+                "editor.js": "text/javascript; charset=utf-8",
                 "style.css": "text/css",
             }[name]
             return self.send(mime, (ROOT / name).read_bytes())
@@ -314,9 +320,14 @@ class Handler(BaseHTTPRequestHandler):
                             for k, v in d.items()
                             if k not in ("stamp", "source_sha", "pages")
                         },
+                        edit_sha=editor.owned.get(i)
+                        if editor
+                        and d["state"] == "ready"
+                        and d.get("source_sha") == editor.owned.get(i)
+                        else None,
                         pages=[p[:3] for p in d["pages"]],
                     )
-                    for d in DOCS
+                    for i, d in enumerate(DOCS)
                 ]
             return self.send(
                 "application/json",
@@ -335,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global selection
+        if editor and self.path in (BASE + "edit", BASE + "writer"):
+            return editor.post(self, self.path == BASE + "writer")
         if self.path == BASE + "select" and self.headers.get("X-Preview") == "select":
             try:
                 n = int(self.headers.get("Content-Length", 0))
@@ -376,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def start():
-    global server, initial, live
+    global server, initial, live, editor
     args = json.load(sys.stdin)
     live = args.get("live") is True
     files = args.get("files", [])
@@ -408,6 +421,7 @@ def start():
                 message="",
             )
         )
+    editor = Editor(PATHS, args["secret"]) if live and args.get("secret") else None
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     print(
         json.dumps(dict(kind="environment-port", port=server.server_port, path=BASE)),

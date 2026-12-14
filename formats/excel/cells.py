@@ -96,3 +96,29 @@ def replace(element, change, ident, raw):
         new = E.SubElement(E.SubElement(element, tag(element, "is")), tag(element, "t"))
         new.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         new.text = "" if raw is None else str(raw)
+
+
+def edited_value(path, ident, content):
+    """Keep numeric cells numeric. Never interpret text as a formula."""
+    import math
+    import re
+    import zipfile
+    from pathlib import Path
+    from templates.patch import Package
+
+    with zipfile.ZipFile(path) as archive:
+        item = Package(Path(path), archive).targets.get(ident)
+        if not item:
+            raise ValueError("목록에 있는 셀을 선택하세요.")
+        cell = item[1]
+        if (
+            cell.get("t", "n") == "n"
+            and item[3]
+            and re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)?", content)
+        ):
+            if len(content.replace("-", "").replace(".", "")) > 15:
+                raise ValueError("15자리를 초과하는 값은 텍스트 셀에 입력하세요.")
+            value = float(content) if "." in content else int(content)
+            if math.isfinite(value):
+                return value
+    return content

@@ -23,6 +23,7 @@ let files = [],
   failures = 0,
   lastState = ''
 const selected = () => files[active]
+const editor=bridge ? null : window.documentEditor?.($)
 function scale() {
   const item = selected()?.pages[positions[active]]
   if (!item || !$('paper').firstChild) return
@@ -42,6 +43,7 @@ function scale() {
 function display(reset = false) {
   const f = selected()
   if (!f || stopped) return
+  editor?.sync(active, f)
   const n = f.pages.length,
     i = (positions[active] = Math.max(0, Math.min(positions[active] || 0, n - 1)))
   const time = f.updated
@@ -239,6 +241,7 @@ function zoom(by) {
   scale()
 }
 $('file').onchange = (e) => {
+  if(editor?.busy()){ e.target.value=active;return }
   active = Number(e.target.value)
   display(true)
 }
@@ -269,7 +272,7 @@ document.addEventListener('keydown', (e) => {
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
-    ['SELECT', 'INPUT'].includes(e.target.tagName)
+    ['SELECT', 'INPUT','TEXTAREA','BUTTON'].includes(e.target.tagName)
   )
     return
   const action = {
@@ -287,12 +290,14 @@ document.addEventListener('keydown', (e) => {
 })
 new ResizeObserver(scale).observe(stage)
 $('stop').onclick = () => {
+  if(editor?.busy())return
   $('confirm').returnValue = ''
   $('confirm').showModal()
 }
 $('confirm').onclose = async () => {
   if ($('confirm').returnValue !== 'stop') return
   stopped = true
+  editor?.close()
   try {
     await (bridge ? bridge('close') : fetch('close', { method: 'POST', headers: { 'X-Preview': 'stop' } }))
   } catch {}
@@ -341,6 +346,7 @@ async function poll() {
       }
       seen[i] = f.revision
     })
+    if(editor?.busy(false))focus=-1
     if (focus >= 0) active = focus
     display(focus >= 0)
     lastState = state

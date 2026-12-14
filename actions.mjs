@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { python, workerEnv, pathKey } from './platform.mjs'
+import { owns, remember } from './preview/live.mjs'
+import { python, workerEnv } from './platform.mjs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -36,7 +37,6 @@ for (const group of [
     definitions[name] = definition
   }
 }
-const working = new Map()
 export const actions = Object.entries(definitions).map(
   ([name, [description, schema, readOnly = false]]) => ({
     name,
@@ -50,7 +50,7 @@ export async function invoke(name, args, signal) {
   const input = definitions[name][1].parse(args)
   if (name === 'create_document' && !!input.sections === !!input.data)
     throw Error('data 또는 sections 중 하나가 필요합니다.')
-  if (input.expected_sha256 && working.get(pathKey(input.output)) !== input.expected_sha256)
+  if (input.expected_sha256 && !(await owns(input.output, input.expected_sha256)))
     throw Error('이 세션의 최신 작업본만 덮어쓸 수 있습니다. 새 출력 경로를 사용하세요.')
   const proc = exec(python, ['-X', 'utf8', '-B', script, name], {
     timeout: 180000,
@@ -79,8 +79,7 @@ export async function invoke(name, args, signal) {
     }
   }
   if (input.output) {
-    working.set(pathKey(input.output), response.sha256)
-    working.set(pathKey(response.path), response.sha256)
+    await remember(response.path, response.sha256, input.output)
   }
   return { content: [{ type: 'text', text: JSON.stringify(response) }], structuredContent: response }
 }

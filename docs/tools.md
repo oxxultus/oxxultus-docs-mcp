@@ -2,7 +2,7 @@
 
 [설치](installation.md) · [구현 범위](compatibility.md) · [모듈 구조](architecture.md)
 
-2.1은 문서 도구 72개와 미리보기 도구 3개를 등록한다. 아래 예시는 각 도구에 보내는 `arguments`다. `/work`는 기존 작업 폴더의 절대 경로로 바꾼다. Windows에서는 `C:/Docs/`와 같은 경로를 사용할 수 있다. 페이지·행·열 번호는 1부터, `offset`은 0부터 시작한다.
+2.2는 문서 도구 72개와 미리보기·편집 도구 4개를 등록한다. 아래 예시는 각 도구에 보내는 `arguments`다. `/work`는 기존 작업 폴더의 절대 경로로 바꾼다. Windows에서는 `C:/Docs/`와 같은 경로를 사용할 수 있다. 페이지·행·열 번호는 1부터, `offset`은 0부터 시작한다.
 
 ## 데이터로 문서 만들기
 
@@ -121,7 +121,34 @@ ID는 실제 조회 결과를 사용한다. 원본 검사에는 `source_sha256`�
 
 - `compare_documents`로 같은 형식의 본문 차이를 보고 `validate_document`로 패키지와 미입력 항목을 확인한다. `render_page`로 전체 페이지나 지정 영역을 보고 `ocr_page`로 이미지의 글자를 읽는다.
 - `open_document_preview`는 저장 예정 파일을 포함해 1~8개의 경로를 받는다. 파일당 100MB·150쪽까지 표시하며 20분간 패널 조회가 없으면 종료된다. 입력 도중의 키 동작은 전송하지 않는다.
-- T3는 `preview_status` 확인 → 작업본에 대해 `open_document_preview` 호출(`surface: "t3"`) → 비공개 `target`을 `preview_open`으로 열기 순서다. 첫 절부터 같은 작업본을 갱신한다. 이전 절을 포함해 다시 생성할 때는 최신 `expected_sha256`을 전달한다. 기존 패널이 있으면 재사용한다.
+- T3는 `preview_status` 확인 → 작업본에 대해 `open_document_preview` 호출(`surface: "t3", editable: true`) → 비공개 `target`을 `preview_open`으로 열기 순서다. 첫 절부터 같은 작업본을 갱신한다. 이전 절을 포함해 다시 생성할 때는 최신 `expected_sha256`을 전달한다. 기존 패널이 있으면 재사용한다.
 - DOCX·PPTX는 빠른 보기, XLSX는 시트의 저장된 값을 28행·9열 이내로 나누어 표시한다. 빠른 보기에서 줄바꿈·병합·색상·글꼴·차트는 다를 수 있다. 인쇄 배치는 별도 렌더러 설치 시 적용하며 쪽 구성이 달라질 수 있다.
 - `get_preview_selection`은 선택 영역의 이미지·쪽·좌표를 반환한다. PPT는 도형·표 셀 후보와 원본 해시를 함께 확인한다. 파일이 바뀌면 다시 선택한다. 선택만으로 수정이나 서명에 동의한 것으로 판단하지 않는다.
 - `preview_data`는 MCP Apps 위젯이 세션 상태와 페이지를 읽고 선택·종료하는 내부 도구다. 클라이언트에서 직접 호출할 필요가 없다.
+
+## T3 직접 편집과 작성 중계
+
+작업본 경로로 `open_document_preview`를 먼저 호출한다. 같은 MCP 세션의 `create_document`, `convert_hangul` 또는 `edit_document`가 그 경로에 새 파일을 저장하면 편집 권한이 생긴다. 원본이나 다른 세션의 기존 파일은 읽기 전용이다. 경로를 안다고 해서 편집 권한이 생기지 않는다.
+
+**직접 편집**에서 문구 또는 위치 ID로 문단·셀을 찾아 선택한다. 입력한 내용은 **저장** 또는 Ctrl/⌘ + Enter로 반영한다. **되돌리기**는 저장 전 입력만 취소한다. 다른 편집으로 버전이 달라지면 덮어쓰지 않는다. 작업본을 다시 읽어 수정할 부분을 확인한다. Excel 수식 셀과 HWP·PDF 원본은 직접 수정하지 않는다. 한글 원본은 HWPX로 변환하여 편집하고 HWP가 필요하면 새 파일로 변환한다.
+
+`stream_document_text`는 DOCX·PPTX·XLSX·HWPX의 한 문단이나 셀을 교체한다. T3에서 `editable: true`로 연 작업본의 `view_id`와 `inspect_document`에서 반환된 ID, SHA-256을 사용한다. `file`은 0부터 시작하고 기본값은 0이다. 주소와 비공개 키는 모델에 전달하지 않는다.
+
+아래에서 `call`은 MCP 응답의 `structuredContent`를 반환하며 `pieces`는 작성 중인 텍스트의 비동기 스트림이다. 첫 조각부터 최종 문구 전체를 순서대로 보낸다.
+
+```js
+const stream = args => call('stream_document_text', { view_id, file: 0, ...args })
+let cursor = await stream({ phase: 'start', id, expected_sha256: sha256 })
+try {
+  for await (const text of pieces) {
+    if (text) cursor = await stream({ ...cursor, phase: 'append', text })
+  }
+  const saved = await stream({ ...cursor, phase: 'commit' })
+  console.log(saved.sha256)
+} catch (error) {
+  await stream({ ...cursor, phase: 'cancel' }).catch(() => {})
+  throw error
+}
+```
+
+`append`는 매번 직전 응답의 `stream_id`와 `sequence`를 받는다. 순서를 벗어난 조각은 거부한다. 작성 중인 문구는 사이드바에서 바로 보이고 `commit` 때만 파일에 저장된다. 취소하거나 5분간 입력이 없으면 임시 문구가 사라진다. 창마다 동시에 한 항목, 항목당 최대 32,767자를 지원한다. 클라이언트가 완성된 도구 호출만 보낼 경우, 호출 사이에 생성 중인 모델 토큰은 볼 수 없다. 일반 저장은 이전처럼 페이지 단위로 갱신된다.

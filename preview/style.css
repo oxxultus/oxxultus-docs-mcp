@@ -402,3 +402,123 @@ dialog button[value='stop']:hover {
   box-shadow: 0 0 0 5000px #17334924;
   pointer-events: none;
 }
+
+#editToggle,
+#editor button {
+  flex: none;
+  min-height: 30px;
+  padding: 4px 9px;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+#editToggle[aria-expanded="true"],
+#editor #applyEdit {
+  background: var(--live);
+  border-color: transparent;
+  color: var(--panel);
+}
+#editor,
+#draft {
+  padding: 8px 4px 3px;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  min-width: 0;
+}
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#editor #item,
+#editor input,
+#editor textarea {
+  display: block;
+  position: static;
+  box-sizing: border-box;
+  color: var(--ink);
+  background: var(--panel);
+  opacity: 1;
+  appearance: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  text-align: left;
+  line-height: 1.45;
+}
+#editor #item,
+#editor textarea {
+  margin: 6px 0;
+}
+#editor textarea {
+  resize: vertical;
+  min-height: 3.5em;
+  max-height: 22vh;
+  font-size: 14px;
+}
+#editor :focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 1px;
+}
+#editor #itemsPrev,
+#editor #itemsNext {
+  font-size: 18px;
+  padding: 0 9px;
+}
+#itemCount {
+  white-space: nowrap;
+  color: var(--dim);
+}
+#editNote,
+#draftLocation {
+  overflow-wrap: anywhere;
+  flex: 1;
+  color: var(--dim);
+}
+#editNote.edit-error {
+  color: var(--error);
+}
+#draft strong {
+  color: var(--live);
+}
+#draftLocation {
+  text-align: right;
+}
+#draftValue {
+  max-height: 16vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 5px 0;
+}
+#draftValue::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  vertical-align: text-bottom;
+  background: var(--live);
+}
+header {
+  max-height: 62dvh;
+  overflow-y: auto;
+  min-width: 0;
+}
+@media (max-width: 410px) {
+  .pickbar {
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+  #hint {
+    font-size: 11px;
+    flex: 1 1 120px;
+  }
+}

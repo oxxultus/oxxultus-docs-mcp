@@ -20,6 +20,7 @@ const page = html
     '<link rel="stylesheet" href="style.css">',
     () => '<style>' + css + '\nbody{height:640px}</style>',
   )
+  .replace('<script defer src="editor.js"></script>', '')
   .replace('<script defer src="app.js"></script>', '')
   .replace('</body>', () => '<script>' + script + '</script></body>')
 if (

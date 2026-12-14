@@ -46,7 +46,7 @@ test('records and source ranges to 4 editable outputs with atomic revision check
       name,
     )
   assert.equal(new Set(tools.map((t) => t.name)).size, tools.length)
-  for (const name of ['inspect_slides', 'edit_slides', 'read_pdf_layout', 'get_preview_selection'])
+  for (const name of ['inspect_slides', 'edit_slides', 'read_pdf_layout', 'get_preview_selection', 'stream_document_text'])
     assert(tools.some((t) => t.name === name))
   assert(isLocalPath('C:/받은 양식/보고서.docx', true))
   assert.equal(pathKey('C:/Docs/폼.docx', true), pathKey('c:\\docs\\폼.docx', true))
@@ -106,7 +106,7 @@ test('records and source ranges to 4 editable outputs with atomic revision check
 test('T3 first save, re-render and manual selection of a changed slide', async (t) => {
   const { file, run, call, c } = await setup(t, true)
   const files = ['pptx', 'hwpx', 'docx', 'xlsx'].map((ext) => file('작업.' + ext))
-  const result = await call('open_document_preview', { files, surface: 't3' })
+  const result = await call('open_document_preview', { files, surface: 't3', editable: true })
   const { target, view_id } = JSON.parse(result.content[0].text)
   const base = 'http://127.0.0.1:' + target.port + target.path
   const close = () => fetch(base + 'close', { method: 'POST', headers: { 'X-Preview': 'stop' } })
@@ -164,6 +164,115 @@ test('T3 first save, re-render and manual selection of a changed slide', async (
     )
     assert.deepEqual(next.files[0].changed, [2])
     assert((await c.callTool({ name: 'get_preview_selection', arguments: { view_id } })).isError)
+    // Only this session's outputs may be edited. A preview URL alone cannot grant ownership.
+    const post = async (data, route = 'edit') =>
+      fetch(base + route, {
+        method: 'POST',
+        headers: { 'X-Preview': 'edit' },
+        body: JSON.stringify(data),
+      })
+    assert.equal((await post({ phase: 'grant', file: 1, sha: rows[1].sha256 }, 'writer')).status, 403)
+    const pane = async (data) => (await post(data)).json()
+    const working = await until(state, (s) => s.files[1].edit_sha)
+    const sha = working.files[1].edit_sha
+    assert.equal(sha, rows[1].sha256)
+    const found = await pane({ phase: 'fields', file: 1, sha, query: '장비 요약' })
+    const paragraph = found.items[0]
+    const manual = {
+      phase: 'save',
+      file: 1,
+      sha,
+      id: paragraph.id,
+      before: paragraph.text,
+      value: '장비 수량 검토',
+    }
+    const changed = await pane(manual)
+    assert.ok(changed.sha256, changed.error)
+    assert.ok((await pane(manual)).error)
+    const updated = await run('inspect_document', { path: files[1], query: '장비 수량 검토' })
+    assert.equal(updated.sha256, changed.sha256)
+    assert.equal(updated.items[0].text, manual.value)
+    const write = { view_id, file: 1 }
+    const start = await run('stream_document_text', {
+      ...write,
+      phase: 'start',
+      id: manual.id,
+      expected_sha256: updated.sha256,
+    })
+    const step = { ...write, phase: 'append', ...start, text: '복구' }
+    const push = await run('stream_document_text', step)
+    assert((await c.callTool({ name: 'stream_document_text', arguments: step })).isError)
+    assert.ok((await pane({ ...manual, sha: changed.sha256, before: manual.value })).error)
+    const feed = await fetch(base + 'events')
+    const reader = feed.body.getReader()
+    const draft = new TextDecoder().decode((await reader.read()).value)
+    await reader.cancel()
+    assert.match(draft, /복구/)
+    assert.equal((await run('inspect_document', { path: files[1] })).sha256, changed.sha256)
+    const nextChunk = await run('stream_document_text', {
+      ...write,
+      ...push,
+      phase: 'append',
+      text: ' 시험',
+    })
+    const commit = await run('stream_document_text', { ...write, ...nextChunk, phase: 'commit' })
+    const final = await run('inspect_document', { path: files[1], query: '복구 시험' })
+    assert.equal(final.sha256, commit.sha256)
+    assert.equal(final.items[0].id, manual.id)
+    const cancel = await run('stream_document_text', {
+      ...write,
+      phase: 'start',
+      id: manual.id,
+      expected_sha256: commit.sha256,
+    })
+    await run('stream_document_text', { ...write, ...cancel, phase: 'cancel' })
+    assert.equal((await run('inspect_document', { path: files[1] })).sha256, commit.sha256)
+    // Reconcile a manual revision before the next ordinary MCP edit.
+    const manualAgain = await pane({
+      ...manual,
+      sha: commit.sha256,
+      before: '복구 시험',
+      value: '복원 검증',
+    })
+    assert.ok(manualAgain.sha256)
+    await run('edit_document', {
+      path: files[1],
+      output: files[1],
+      expected_sha256: manualAgain.sha256,
+      changes: [{ id: manual.id, before: '복원 검증', value: '복구 검증' }],
+    })
+    const number = await pane({ phase: 'fields', file: 3, sha: rows[3].sha256, query: '3' })
+    const amount = number.items.find((item) => item.text === '3')
+    assert.ok(amount)
+    const numeric = await pane({
+      phase: 'save',
+      file: 3,
+      sha: rows[3].sha256,
+      id: amount.id,
+      before: '3',
+      value: '12',
+    })
+    assert.ok(numeric.sha256)
+    const workbook = await run('read_data', { path: files[3], sheet: amount.id.split('!')[0] })
+    assert(workbook.rows.some((row) => row.includes(12)))
+    const readOnly = JSON.parse(
+      (await call('open_document_preview', { files: [files[1]], surface: 't3' })).content[0].text,
+    )
+    const url = 'http://127.0.0.1:' + readOnly.target.port + readOnly.target.path
+    try {
+      assert.equal(
+        (
+          await fetch(url + 'edit', {
+            method: 'POST',
+            headers: { 'X-Preview': 'edit' },
+            body: JSON.stringify(manual),
+          })
+        ).status,
+        404,
+      )
+    } finally {
+      await fetch(url + 'close', { method: 'POST', headers: { 'X-Preview': 'stop' } })
+    }
   } finally {
     await close()
   }

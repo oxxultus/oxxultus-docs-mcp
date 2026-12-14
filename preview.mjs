@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { isLocalPath } from './platform.mjs'
 import { basename } from 'node:path'
+import { editKey,registerView } from './preview/live.mjs'
 import { open } from './preview/preview.mjs'
 
 export const widget = 'ui://oxxultus-docs/preview-v1.html'
@@ -38,6 +39,7 @@ export function previewTools(t3) {
           },
           page: { type: 'integer', minimum: 1 },
           surface: { type: 'string', enum: ['app', 't3'] },
+          editable: {type:'boolean',description:'Allow T3 sidebar editing and drafting only for files created by this MCP session. Existing originals stay read-only.'},
         },
       },
       ...(!t3 && {
@@ -80,7 +82,8 @@ export async function startPreview(args, t3) {
     !files.every((p) => isLocalPath(p))
   )
     throw Error('문서 경로와 시작 쪽을 확인하세요.')
-  const target = await open({ files, page, live: surface === 't3' })
+  const secret=editKey(files, surface==='t3' && args.editable===true)
+  const target = await open({ files, page, live: surface === 't3', secret })
   const session = randomBytes(24).toString('hex')
   const view_id = randomBytes(8).toString('hex')
   sessions.set(session, {
@@ -89,6 +92,7 @@ export async function startPreview(args, t3) {
     url: 'http://127.0.0.1:' + target.port + target.path,
     last: Date.now(),
   })
+  await registerView(sessions.get(session),secret)
   if (surface === 't3') return text(JSON.stringify({ target, view_id }))
   const names = files.map((p) => basename(p))
   return {

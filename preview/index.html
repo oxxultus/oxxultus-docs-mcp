@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>문서 미리보기</title>
 <link rel="stylesheet" href="style.css">
+<script defer src="editor.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -24,8 +25,28 @@
   </div>
   <div class="pickbar">
     <button id="pick" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4M9 12h6m-3-3v6"/></svg>영역 지정</button>
+    <button id="editToggle" aria-expanded="false" aria-controls="editor" hidden>직접 편집</button>
     <span id="hint" role="status">수정할 부분을 표시할 수 있습니다.</span>
   </div>
+  <section id="editor" hidden aria-label="작업본 편집">
+    <div class="edit-row">
+      <input id="findItem" type="search" aria-label="내용이나 위치 검색" placeholder="문구 또는 셀 주소 검색" maxlength="200">
+      <button id="itemsPrev" aria-label="이전 목록">‹</button>
+      <span id="itemCount"></span>
+      <button id="itemsNext" aria-label="다음 목록">›</button>
+    </div>
+    <select id="item" aria-label="수정할 문단 또는 셀"></select>
+    <textarea id="value" rows="3" aria-label="작업본 내용" maxlength="32767" spellcheck="false"></textarea>
+    <div class="edit-row">
+      <span id="editNote" role="status"></span>
+      <button id="discard">되돌리기</button>
+      <button id="applyEdit">저장</button>
+    </div>
+  </section>
+  <section id="draft" hidden aria-label="AI 작성 중">
+    <div class="edit-row"><strong>AI 작성 중</strong><span id="draftLocation"></span></div>
+    <div id="draftValue"></div>
+  </section>
 </header>
 <main tabindex="0" aria-label="문서 내용">
   <div id="paper" hidden></div>
